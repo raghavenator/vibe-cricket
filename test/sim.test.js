@@ -144,3 +144,21 @@ test('strike changes on odd runs and at the end of the over', () => {
   ball(4); ball(0); ball(0); ball(0); assert.equal(m.striker, 0);
   m.howOut = 'b test'; ball('W'); assert.equal(m.striker, 2); assert.equal(m.partner, 1);
 });
+
+test('a misfield with time for a run is a run', () => {
+  let chances = 0, refused = 0;
+  for (let s = 1; s <= 60; s++) {
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.3 + (s % 7) * 0.1, err: 0.12, power: 4 + (s % 6), lead: 0.1 + (s % 5) * 0.05 });
+    let slip = 0, back = 0, was = '';
+    for (let i = 0; i < 60000 && m.phase !== 'over'; i++) {
+      bot.tick(); m.update(m.timeScale / 60);
+      if (m.phase === 'play' && was !== 'play') { slip = 0; back = 0; }
+      for (const e of m.events.splice(0)) if ((e.type === 'fumble' || e.type === 'drop') && !slip) slip = m.time;
+      if (m.fielded && !back) back = m.time + m.throwTime(m.fielded.f);
+      if (m.phase === 'dead' && was === 'play' && slip && back - slip > 2.4 && m.last !== 'W') { chances++; if (!m.last) refused++; }
+      was = m.phase;
+    }
+  }
+  assert.ok(chances > 30, `${chances} chances`);
+  assert.ok(refused <= chances * 0.05, `${refused} of ${chances} refused`);
+});

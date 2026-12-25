@@ -26,7 +26,7 @@ const KEEPER = 1, BOWLS = { fast: 3, spin: 4, medium: 5 };
 const G = 9.81;
 const DRAG = 0.0078;
 const H = 1 / 480;
-const RUN_TIME = 2.45;
+const RUN_TIME = 2.45, HURRY = 2.05; // seconds per run, and when a misfield has them sprinting
 const SPEED_CAP = 40;
 
 // The bat is a weight on the end of two arms, and the pointer drags it by the blade.
@@ -340,6 +340,7 @@ export class Match {
     this.hit = { speed: sp, mid, loft: Math.atan2(vy, hyp(vx, b.vz)), x: b.x, y: b.y, grounded: false };
     this.phase = 'play';
     this.playT = 0;
+    this.misfield = false; this.nextLook = 0.25;
     this.plan();
     this.hit.carry = this.carry();
     this.emit('bat', { speed: sp, mid, loft: this.hit.loft });
@@ -368,7 +369,7 @@ export class Match {
     const bids = this.fielders.map((f) => {
       const react = Math.max(0, f.react - (this.playT || 0)) + f.cool;
       for (const p of path) {
-        if (p.y > 2.3) continue;
+        if (p.y > 2.3 || p.t < react) continue;
         const need = hyp(p.x - f.x, p.z - f.z);
         if (need <= Math.max(0, p.t - react) * f.speed + 0.55) return { f, t: p.t, p, ok: true };
       }
@@ -433,7 +434,8 @@ export class Match {
         this.emit('fielded', { by: f.role });
         return;
       }
-      f.cool = 0.8;
+      f.cool = 1.2; // has to turn and go after it
+      this.misfield = true;
       const k = this.rand(0.2, 0.45), a = this.rand(-0.7, 0.7);
       const vx = b.vx * k, vz = b.vz * k;
       b.vx = vx * Math.cos(a) - vz * Math.sin(a);
@@ -579,7 +581,10 @@ export class Match {
     if (this.fielded) {
       const g = this.fielded;
       g.t += dt;
-      if (g.t > 0.45 && b.held) {
+      // No run-outs, so a fielder who would beat the runner holds on to it for a moment.
+      const running = this.runner.active ? (1 - this.runner.p) * (this.misfield ? HURRY : RUN_TIME) : 0;
+      if (g.t > 0.45 && b.held && this.throwTime(b.held) - 0.5 > running - 0.35) {
+        g.t = 0.45;
         const f = b.held;
         g.from = { x: f.x, y: 1.8, z: f.z, tx: Math.abs(f.x) < Math.abs(f.x - PITCH) ? 0.3 : PITCH - 0.3 };
         b.held = null; f.state = 'throw'; f.t = 0;
@@ -601,18 +606,20 @@ export class Match {
     if (this.hitStumps(px)) return;
     if (radius(b.x, b.z) > FIELD.r) return void this.boundary(this.hit.grounded ? 4 : 6);
     this.tryField();
+    // Look again as it unfolds, so everyone notices when the ball beats somebody.
+    if (this.phase === 'play' && !this.fielded && this.playT > this.nextLook) { this.nextLook = this.playT + 0.25; this.plan(); }
   }
 
   /** The batters only take runs they can make, so there are no run-outs. */
   stepRunners(dt) {
-    const r = this.runner;
+    const r = this.runner, pace = this.misfield ? HURRY : RUN_TIME;
     if (r.active) {
-      r.p += dt / RUN_TIME;
+      r.p += dt / pace;
       if (r.p >= 1) { r.p = 0; r.active = false; r.done++; this.emit('run', { n: r.done }); }
     }
-    if (!r.active && r.done < 3 && this.playT > 0.4) {
-      const left = this.eta - this.time;
-      if (left > (r.done ? 2.8 : this.hit.speed < 11 ? 5 : 2.9)) { r.active = true; r.p = 0; }
+    // Go if they beat the throw. A fumble is a fresh chance, so they look again.
+    if (!r.active && r.done < 3 && !this.fielded && this.playT > 0.25 && this.eta - this.time > pace + 0.05) {
+      r.active = true; r.p = 0;
     }
   }
 }
