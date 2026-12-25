@@ -101,6 +101,18 @@ test('in career mode you only ever face as your own batter, and the innings goes
   assert.ok(after > 3, `${after} innings carried on`);
 });
 
+test('coming back on strike gives you time to get ready', () => {
+  const rng = seeded(4), m = new Match(rng); let backs = 0, plain = 0;
+  m.reset({ sides: [0, 1], you: [false, false], career: { side: 0, name: 'Me', pos: 1 } });
+  const bot = new Bot(m, rng, { cx: 1.5, err: 0.08 });
+  for (let i = 0, was = null; i < 2e5 && m.phase !== 'over'; i++) {
+    const sim = m.sim; bot.tick(); m.update(m.timeScale / 60);
+    if (m.phase === 'runup' && was !== m.balls && !m.sim) { const wait = -m.bowlT - m.type.runTime; if (m.back) { backs++; assert.ok(sim && wait > 1.9, `${wait}`); } else { plain++; assert.ok(wait < 0.6); } }
+    if (m.phase === 'runup') was = m.balls;
+  }
+  assert.ok(backs > 0);
+});
+
 test('a match saved after any ball carries on with the same card', () => {
   for (const at of [1, 6, 13]) {
     const rng = seeded(at), m = new Match(rng);

@@ -160,7 +160,7 @@ export class Match {
     this.runs = 0; this.balls = 0; this.wickets = 0;
     this.fours = 0; this.sixes = 0; this.longest = 0; this.extras = 0; this.freeHit = false;
     this.overLog = [];
-    this.history = []; this.last = null; this.sim = false;
+    this.history = []; this.last = null; this.sim = this.back = false;
     const blank = ({ name, you }) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, in: false, ...(you && { you }) });
     this.card = { batters: this.squads[this.team].map(blank), bowlers: [], falls: [] };
     this.striker = 0; this.partner = 1;
@@ -210,9 +210,12 @@ export class Match {
     // Balls you don't face are played out on the scoreboard: steadily while you wait
     // at the other end, quickly before you come in or once you are out.
     const pause = this.sim && this.last === 'W'; // a live wicket has had its pause already
+    const watching = this.sim;
     this.sim = !this.mine;
-    this.simT = pause ? 2.8 : this.card.batters[this.partner].you ? 0.7 : 0.22; // time to read a wicket
-    this.emit('newball', { newOver });
+    this.back = watching && !this.sim; // your turn again: the bowler waits while you get set
+    if (this.back) this.bowlT -= 1.7;
+    this.simT = pause ? 2.8 : this.card.batters[this.partner].you ? 0.9 : 0.22; // time to read a wicket
+    this.emit('newball', { newOver, sim: this.sim });
   }
 
   /** Does this ball reach the batter above the waist without bouncing? */

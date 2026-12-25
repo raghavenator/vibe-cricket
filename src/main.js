@@ -140,6 +140,8 @@ let finger = null;
 // settles back into a stance. Out in the open you can still have a practice swing.
 const REST = { x: 0.9, y: 0.35 };
 let detached = true;
+let mouse = null; // where it was last seen, to pick the bat up again after watching from the other end
+const watching = () => mode === 'play' && match.sim;
 function overMenu(e) {
   if (mode === 'play') return false;
   const card = document.querySelector('.sheet:not([hidden]) .card');
@@ -155,6 +157,8 @@ window.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointermove', (e) => {
   const list = e.getCoalescedEvents?.() || [];
   const last = list.length ? list[list.length - 1] : e;
+  if (e.pointerType === 'mouse') mouse = [last.clientX, last.clientY];
+  if (watching()) { if (finger?.id === e.pointerId) { finger.x = last.clientX; finger.y = last.clientY; } return; }
   if (e.pointerType === 'mouse' && (detached = overMenu(e))) return;
   if (e.pointerType === 'mouse') { const p = toPlane(last.clientX, last.clientY); if (p) setPointer(p.x, p.y); return; }
   if (!finger || finger.id !== e.pointerId) return;
@@ -170,7 +174,28 @@ document.addEventListener('touchmove', (e) => { if (!e.target.closest('.card')) 
 
 // --- hud ---------------------------------------------------------------------------
 const CLASS = { 0: 'dot', 4: 'four', 6: 'six', W: 'out' };
+/** Career mode: say plainly whether you are facing, watching, waiting or out. */
+function drawStrike() {
+  const me = match.sim && match.card.batters.find((b) => b.you), name = (i) => match.card.batters[i].name;
+  $('strike').hidden = !me; $('hud').classList.toggle('off', !!me);
+  if (!me) return;
+  const [title, sub, skip] = me.out ? ["You're out", 'Your team bats on without you', 'Skip to the end']
+    : me.in ? ['Off strike', `${name(match.striker)} is facing`, 'Skip to my turn']
+      : ['Waiting to bat', `${name(match.striker)} is facing`, 'Skip to my turn'];
+  $('strikeTitle').textContent = title; $('strikeSub').textContent = sub; $('skip').textContent = skip;
+}
+const tagAt = V();
+/** A "You" tag over your batter's head between balls, whichever end you are at. */
+function drawYou() {
+  const at = match.setup.career && mode !== 'end' && match.phase === 'runup' ? [match.striker, match.partner].findIndex((i) => match.card.batters[i]?.you) : -1;
+  $('you').hidden = at < 0;
+  if (at < 0) return;
+  tagAt.set(at ? PITCH - 1.75 : 1, at ? 2 : 1.95, at ? -1.9 : 0).project(camera);
+  const x = clamp((tagAt.x + 1) / 2 * window.innerWidth, 30, window.innerWidth - 30), y = (1 - tagAt.y) / 2 * window.innerHeight;
+  $('you').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -130%)`;
+}
 function drawHud() {
+  drawStrike();
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
   $('overs').textContent = `${overs(match.balls)} / ${OVERS}`;
   $('rr').textContent = perOver(match.runs, match.balls); const bat = teamAt(match.team);
@@ -257,12 +282,15 @@ function showBoundary(runs, carry, b) {
 }
 const hideKnock = () => { $('knock').className = ''; };
 const on = {
-  newball() { 
+  newball(e) {
     following = false; trailPts = []; comet.stop(); world.stumps.forEach((w) => world.resetWicket(w)); drawHud();
-    $('skip').hidden = !match.sim;
     const me = match.card.batters[match.striker];
-    if (match.sim) return;
-    if (match.freeHit) call('Free hit', "You can't be out on this one", '', 1.6);
+    if (e.sim) return; // skipping ahead queues these up: only the last one is yours
+    if (match.back) {
+      if (mouse) { const p = toPlane(...mouse); if (p) setPointer(p.x, p.y); }
+      call(me.balls || $('strikeTitle').textContent === 'Off strike' ? "You're on strike" : "You're in", match.freeHit ? "Get ready. It's a free hit, so you can't be out" : 'Get ready', 'small ready', 2.3);
+      sound.click(); navigator.vibrate?.(60);
+    } else if (match.freeHit) call('Free hit', "You can't be out on this one", '', 1.6);
     else if (me.you && !me.balls) call(`${me.name} to face`, '', 'small', 1.6);
   },
   noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); sound.roar(0.4, 1.2); },
@@ -518,6 +546,7 @@ function tick(dt) {
     slow = Math.max(0, slow - dt);
     scale += (match.timeScale * (slow > 0 ? 0.35 : 1) - scale) * (1 - Math.exp(-dt * 14));
     sim = dt * scale;
+    if (match.sim) settle(dt);
     match.update(sim);
     for (const e of match.events.splice(0)) on[e.type]?.(e);
     if (match.phase === 'play' && match.playT > 0.12 && (match.hit.speed > 11 || match.playT > 0.9)) following = true;
@@ -526,7 +555,7 @@ function tick(dt) {
   world.update(dt, sim, camera.position);
   drawPeople(Math.max(sim, 0.001));
   drawBall(sim);
-  if (mode !== 'start') drawMap();
+  if (mode !== 'start') { drawMap(); drawYou(); }
   renderer.render(scene, camera);
 }
 freshGround(); drawHud(); menu.draw();
