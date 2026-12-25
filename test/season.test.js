@@ -113,6 +113,25 @@ test('coming back on strike gives you time to get ready', () => {
   assert.ok(backs > 0);
 });
 
+test('while you watch, a finished over stays up long enough to read its last ball', () => {
+  let ends = 0;
+  for (let s = 1; s <= 6; s++) {
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.5, err: 0.08 });
+    m.reset({ sides: [0, 1], you: [false, false], career: { side: 0, name: 'Me', pos: 1 } });
+    for (let i = 0, held = 0; i < 2e5 && m.phase !== 'over'; i++) {
+      const showing = m.sim && m.phase === 'dead';
+      if (showing) { held += 1 / 60; assert.ok(m.overLog.length >= 6 || m.wickets >= 5); } else if (held) { ends++; assert.ok(held > 0.8, `${held}`); held = 0; }
+      bot.tick(); m.update(m.timeScale / 60);
+    }
+    assert.equal(m.scores.length, 1);
+  }
+  assert.ok(ends > 5, `${ends}`);
+  const m = new Match(seeded(3)); // skipping never waits, even from the middle of the pause
+  m.reset({ sides: [0, 1], you: [false, false], career: { side: 0, name: 'Me', pos: 3 } });
+  for (let i = 0; i < 1e4 && !(m.sim && m.phase === 'dead'); i++) m.update(1 / 60);
+  assert.equal(m.balls, 6); m.skip(); assert.ok(m.mine || m.phase === 'over');
+});
+
 test('a match saved after any ball carries on with the same card', () => {
   for (const at of [1, 6, 13]) {
     const rng = seeded(at), m = new Match(rng);

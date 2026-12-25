@@ -182,7 +182,9 @@ function drawStrike() {
   const [title, sub, skip] = me.out ? ["You're out", 'Your team bats on without you', 'Skip to the end']
     : me.in ? ['Off strike', `${name(match.striker)} is facing`, 'Skip to my turn']
       : ['Waiting to bat', `${name(match.striker)} is facing`, 'Skip to my turn'];
-  $('strikeTitle').textContent = title; $('strikeSub').textContent = sub; $('skip').textContent = skip;
+  // The over is finished and still on show: say what came off its last ball.
+  const l = match.last, over = match.phase === 'dead' && `Last ball: ${l === 'W' ? 'wicket' : l ? plural(l, 'run') : 'no run'}`;
+  $('strikeTitle').textContent = title; $('strikeSub').textContent = over || sub; $('skip').textContent = skip;
 }
 const tagAt = V();
 /** A "You" tag over your batter's head between balls, whichever end you are at. */

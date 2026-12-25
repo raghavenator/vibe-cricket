@@ -160,7 +160,7 @@ export class Match {
     this.runs = 0; this.balls = 0; this.wickets = 0;
     this.fours = 0; this.sixes = 0; this.longest = 0; this.extras = 0; this.freeHit = false;
     this.overLog = [];
-    this.history = []; this.last = null; this.sim = this.back = false;
+    this.history = []; this.last = null; this.sim = this.back = this.held = false;
     const blank = ({ name, you }) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, in: false, ...(you && { you }) });
     this.card = { batters: this.squads[this.team].map(blank), bowlers: [], falls: [] };
     this.striker = 0; this.partner = 1;
@@ -209,8 +209,8 @@ export class Match {
     this.noball = this.tooHigh(); this.called = false;
     // Balls you don't face are played out on the scoreboard: steadily while you wait
     // at the other end, quickly before you come in or once you are out.
-    const pause = this.sim && this.last === 'W'; // a live wicket has had its pause already
-    const watching = this.sim;
+    const pause = this.sim && this.last === 'W' && !this.held; // a live wicket has had its pause already
+    const watching = this.sim; this.held = false;
     this.sim = !this.mine;
     this.back = watching && !this.sim; // your turn again: the bowler waits while you get set
     if (this.back) this.bowlT -= 1.7;
@@ -551,8 +551,12 @@ export class Match {
 
   // --- simulated balls -------------------------------------------------------------
 
-  /** One ball decided by the players' ratings and how badly the runs are needed. */
-  simBall() {
+  /**
+   * One ball decided by the players' ratings and how badly the runs are needed. When you are
+   * watching, a finished over stays up for a moment so you can read its last ball.
+   */
+  simBall(watched = false) {
+    const inside = this.card.batters[this.partner].you;
     const left = OVERS * 6 - this.balls, bat = this.squads[this.team][this.striker];
     const push = this.target ? clamp(((this.target - this.runs) / left - 0.8) / 1.4, 0.1, 1) : clamp(0.4 + this.over * 0.12 - this.wickets * 0.05, 0.2, 0.9);
     const edge = bat.bat - this.bowlSkill, who = bat.name;
@@ -568,11 +572,15 @@ export class Match {
     else if (symbol === 6) { this.sixes++; this.longest = Math.max(this.longest, this.rand(66, 92)); }
     this.finish(symbol, 0);
     this.emit('simball', { who, symbol });
-    this.advance();
+    const done = (this.balls % 6 === 0 && !this.freeHit) || this.wickets >= WICKETS || this.won;
+    if (watched && done) { this.deadT = symbol === 'W' ? 2.8 : inside ? 1.8 : 0.9; this.held = true; } else this.advance();
   }
 
   /** Play out every ball until one is yours, or the innings ends. */
-  skip() { while (this.phase !== 'over' && !this.mine) this.simBall(); }
+  skip() {
+    if (this.sim && this.phase === 'dead') this.advance();
+    while (this.phase !== 'over' && !this.mine) this.simBall();
+  }
 
   // --- main step -----------------------------------------------------------------
 
@@ -583,7 +591,7 @@ export class Match {
     bt.cool = Math.max(0, bt.cool - dt);
 
     if (this.phase === 'runup') {
-      if (this.sim) { this.simT -= dt; if (this.simT <= 0) this.simBall(); return; }
+      if (this.sim) { this.simT -= dt; if (this.simT <= 0) this.simBall(true); return; }
       this.bowlT += dt;
       this.moveBowler();
       if (this.bowlT >= 0) this.release();
