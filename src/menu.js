@@ -14,7 +14,7 @@ const mean = (a) => Math.round(50 + (a.reduce((x, y) => x + y, 0) / a.length) * 
 const ratings = (t) => [['Batting', mean(TEAMS[t].squad.map((p) => p.bat))], ['Bowling', mean(TEAMS[t].squad.filter((p) => p.kind).map((p) => p.bowl))]];
 const chip = (act, t, on, off = false) => btn(act, tag(t), t, 'chip t', `aria-pressed="${on}" style="${colors(t)}" ${off ? 'disabled' : ''}`);
 const pick = (act, opts, value) => `<div class="opts">${opts.map(([v, label]) => btn(act, label, v, 'chip', `aria-pressed="${String(v) === String(value)}"`)).join('')}</div>`;
-const field = (label, body, hint = '') => `<div class="field"><h3>${label}</h3>${body}${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+const field = (label, body, hint = '', warn = false) => `<div class="field"><h3>${label}</h3>${body}${hint ? `<p class="hint${warn ? ' warn' : ''}">${hint}</p>` : ''}</div>`;
 const strip = (s) => s.replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim();
 const sr = (b) => (b.balls ? Math.round((b.runs / b.balls) * 100) : '-');
 const high = (b) => (b.innings ? `${b.high}${b.highNo ? '*' : ''}` : '-');
@@ -82,15 +82,17 @@ export function createMenu({ db, begin, resume, dress }) {
     },
     create() {
       const c = tf.careerId && db.career(tf.careerId), n = tf.teams.length;
+      // A cup only runs as a full bracket, so nobody gets a bye.
+      const short = tf.kind === 'cup' && n !== 4 && n !== 8 ? 'A cup needs four or eight teams.' : n < 3 ? 'Pick at least three.' : '';
       const finals = n > 4 ? 'The top four play semi-finals and a final.' : 'The top two play a final.';
       return {
         title: 'New tournament', back: c ? `career:${c.id}` : 'tournaments', sub: c ? `${c.name} plays for ${TEAMS[c.team].name}.` : '',
         body: field('Name', `<input id="name" maxlength="24" autocomplete="off" value="${tf.name}" aria-label="Tournament name">`)
           + field('Format', pick('t-kind', Object.entries(KINDS), tf.kind), tf.kind === 'league' ? 'Everyone plays everyone. Top of the table wins.' : tf.kind === 'playoffs' ? `Everyone plays everyone. ${finals}` : 'Lose once and you are out.')
           + (tf.kind === 'cup' ? '' : field('Each pair meets', pick('t-rounds', [[1, 'Once'], [2, 'Twice']], tf.rounds)))
-          + field(`Teams (${n})`, `<div class="opts">${TEAMS.map((_, i) => chip('t-team', i, tf.teams.includes(i), c && c.team === i)).join('')}</div>`, n < 3 ? 'Pick at least three.' : '')
+          + field(`Teams (${n})`, `<div class="opts">${TEAMS.map((_, i) => chip('t-team', i, tf.teams.includes(i), c && c.team === i)).join('')}</div>`, short, !!short)
           + (c ? '' : field('You bat for', `<div class="opts">${tf.teams.map((i) => chip('t-mine', i, tf.mine.includes(i))).join('')}</div>`, 'Pick as many as you like. Their opponents are simulated.')),
-        foot: btn('t-create', 'Create tournament', '', 'go', n < 3 ? 'disabled' : ''),
+        foot: btn('t-create', 'Create tournament', '', 'go', short ? 'disabled' : ''),
       };
     },
     tournament() {
@@ -191,7 +193,7 @@ export function createMenu({ db, begin, resume, dress }) {
   const caller = (t, f) => t.career?.team ?? f.toss?.team ?? f.sides.find((s) => t.mine.includes(s)) ?? f.sides[0];
   const tossFor = () => { const [tid, fid] = arg.split('/'), t = db.tournament(tid); return [t, t.fixtures[fid]]; };
   const toggle = (a, v) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v].sort((x, y) => x - y));
-  const newForm = (career = null) => ({ name: `${career ? 'Season' : 'Tournament'} ${(career ? db.careerTournaments(career.id) : db.tournaments.filter((t) => !t.career)).length + 1}`, kind: 'playoffs', rounds: 1, teams: [0, 1, 2, 3, 4, 5], mine: career ? [] : [0], careerId: career?.id || null });
+  const newForm = (career = null) => ({ name: `${career ? 'Season' : 'Tournament'} ${(career ? db.careerTournaments(career.id) : db.tournaments.filter((t) => !t.career)).length + 1}`, kind: 'playoffs', rounds: 1, teams: TEAMS.map((_, i) => i), mine: career ? [] : [0], careerId: career?.id || null });
   const dropLive = (test) => { if (db.live && test(db.live.ctx)) db.setLive(null); };
   const simOne = (t, f) => { dropLive((c) => c.tid === t.id && c.fid === f.id); simulate(t, f); };
   const start = (t, fid, both) => { const f = t.fixtures[fid]; begin(setupFor(t, f, both), { tid: t.id, fid: f.id }); };

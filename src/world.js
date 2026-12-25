@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FIELD, PITCH, CREASE, STUMP_H } from './sim.js';
 import { mat } from './figure.js';
+import { Crowd } from './crowd.js';
 
 const C = new THREE.Vector3(FIELD.cx, 0, 0);
 
@@ -21,6 +22,17 @@ function speckle(g, w, h, n, colors, len) {
     g.fillStyle = colors[(Math.random() * colors.length) | 0];
     g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 1 + Math.random() * len);
   }
+}
+
+const JOKES = ['YES! NO! WAIT! SORRY!', 'DUCKS SOLD HERE', 'MY NAN CATCHES THOSE', 'WHO ATE THE TEA?', 'IT WAS MISSING LEG', 'SILLY MID-OFF? RUDE.', 'RAIN STOPPED PLAY AGAIN',
+  'NIGHTWATCHMAN WANTED', 'SLIP, GULLY, SNACKS', 'FORGOT MY BOX. PRAY.', 'SANDPAPER NOT SOLD HERE', 'BAD LIGHT, WORSE SHOT', 'THIRD MAN GETS LONELY', 'LBW: LET\'S BLAME WIND',
+  'UMPIRE NEEDS GLASSES', 'NO-BALL? NO PROBLEM', 'TAIL-ENDERS WELCOME', 'DROPPED IT AGAIN, DAVE', 'COW CORNER: NO COWS', 'FREE HUGS AT FINE LEG', 'I ONLY CAME FOR LUNCH',
+  'OUT FOR A DUCK. QUACK.', 'SHORT LEG, TALL STORIES', 'GOOGLY EYES SOLD HERE', 'USED STUMPS FOR SALE', 'APPEAL NOW, THINK LATER', 'SLEDGING LESSONS: $5', 'MIND THE GOOGLY'];
+const PAINT = [['#12324a', '#ffe9bd'], ['#f26b3a', '#2a0f04'], ['#fff6e4', '#1d5a46'], ['#1d5a46', '#ffd45e']];
+function shuffle(a) {
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
 }
 
 export class World {
@@ -122,21 +134,29 @@ export class World {
     r.rotation.x = Math.PI / 2; r.castShadow = r.receiveShadow = true;
 
     // Sixteen boards: eight on each half of the ground, three times round.
-    const ads = ['VIBE CRICKET', 'YES! NO! WAIT! SORRY!', 'DUCKS SOLD HERE', 'MY NAN CATCHES THOSE', 'WHO ATE THE TEA?', 'IT WAS MISSING LEG', 'SILLY MID-OFF? RUDE.', 'RAIN STOPPED PLAY AGAIN',
-      'VIBE CRICKET', 'NIGHTWATCHMAN WANTED', 'SLIP, GULLY, SNACKS', 'FORGOT MY BOX. PRAY.', 'SANDPAPER NOT SOLD HERE', 'BAD LIGHT, WORSE SHOT', 'THIRD MAN GETS LONELY', 'LBW: LET\'S BLAME WIND'];
-    const paint = [['#12324a', '#ffe9bd'], ['#f26b3a', '#2a0f04'], ['#fff6e4', '#1d5a46'], ['#1d5a46', '#ffd45e']];
-    for (const half of [0, 1]) {
-      const board = canvasTexture(4096, 64, (g, w, h) => {
-        for (let i = 0; i < 8; i++) {
-          const [bg, fg] = paint[i % 4];
-          g.fillStyle = bg; g.fillRect((i * w) / 8, 0, w / 8, h);
-          g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.fillText(ads[half * 8 + i], ((i + 0.5) * w) / 8, h / 2 + 3, w / 8 - 28);
-        }
-      }, [-3, 1]);
+    this.boards = [0, 1].map((half) => {
+      const board = canvasTexture(4096, 64, () => {}, [-3, 1]);
       const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 0.95, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.48, 0);
       b.receiveShadow = true;
-    }
+      return board;
+    });
+  }
+
+  /** New signs, and a crowd in the two sides' colours. The first half is the one you see while batting. */
+  newMatch(colors) {
+    const seen = this.jokes?.slice(0, 7) || [], front = shuffle(JOKES.filter((j) => !seen.includes(j))).slice(0, 7);
+    this.jokes = [...front, ...shuffle(JOKES.filter((j) => !front.includes(j))).slice(0, 7)];
+    this.boards.forEach((board, half) => {
+      const { width: w, height: h } = board.image, g = board.image.getContext('2d');
+      ['VIBE CRICKET', ...this.jokes.slice(half * 7, half * 7 + 7)].forEach((text, i) => {
+        const [bg, fg] = PAINT[i % 4];
+        g.fillStyle = bg; g.fillRect((i * w) / 8, 0, w / 8, h);
+        g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(text, ((i + 0.5) * w) / 8, h / 2 + 3, w / 8 - 28);
+      });
+      board.needsUpdate = true;
+    });
+    this.crowd.support(colors);
   }
 
   stands() {
@@ -144,7 +164,17 @@ export class World {
     const pts = [new THREE.Vector2(61.6, 0), new THREE.Vector2(61.6, 1.5)];
     for (let i = 0; i < TIERS; i++) { const r = 62.6 + i * 1.8, y = 1.5 + i * 1.0; pts.push(new THREE.Vector2(r, y), new THREE.Vector2(r, y + 1)); }
     pts.push(new THREE.Vector2(84, 12.5), new THREE.Vector2(84, 17));
-    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ color: 0x8b9bab, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0);
+    // Rows of seats, painted on: each strip of the texture is one step of the terrace.
+    const steps = pts.length - 1, S = 16;
+    const seating = canvasTexture(256, steps * S, (g, w, h) => {
+      g.fillStyle = '#a9b3bf'; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < TIERS; k++) {
+        const y = h - (2 + 2 * k + 1) * S; // the riser behind each row
+        g.fillStyle = '#77828f'; g.fillRect(0, y, w, S);
+        g.fillStyle = '#8ea9cc'; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 4, y + 5, 24, S - 5);
+      }
+    }, [44, 1]);
+    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ map: seating, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0);
     seg.receiveShadow = true;
     // Roof in bays, with gaps so it reads as several stands.
     const roof = new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.8, side: THREE.DoubleSide });
@@ -173,29 +203,7 @@ export class World {
         seats.push([C.x + Math.sin(t) * r, 2.5 + k, Math.cos(t) * r, t]);
       }
     }
-    const sway = (m) => {
-      m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, this.uniforms);
-        s.vertexShader = 'uniform float uTime; uniform float uJoy;\n' + s.vertexShader.replace('#include <project_vertex>', `
-          float ph = instanceMatrix[3][0] * 1.7 + instanceMatrix[3][2] * 2.3;
-          float hop = abs(sin(uTime * (7. + fract(ph) * 3.) + ph)) * uJoy * .75 + sin(uTime * 1.3 + ph) * .02;
-          transformed.y += hop;
-          #include <project_vertex>`);
-      };
-      return m;
-    };
-    const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.27, 0.72, 6), sway(new THREE.MeshLambertMaterial()), seats.length);
-    const heads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 1), sway(new THREE.MeshLambertMaterial()), seats.length);
-    const shirts = [0x2456a6, 0x2456a6, 0x3f86d6, 0xf26b3a, 0xf59a3c, 0xffd45e, 0xf7f1e3, 0xf7f1e3, 0x2f7d5c, 0xb93a4c];
-    const skins = [0x8d5a3b, 0xc58a63, 0xe3b48f, 0x6b4229, 0x2b2b33, 0xf0ece0];
-    const m = new THREE.Matrix4(), c = new THREE.Color();
-    seats.forEach(([x, y, z], i) => {
-      body.setMatrixAt(i, m.makeTranslation(x, y + 0.4, z)); heads.setMatrixAt(i, m.makeTranslation(x, y + 0.92, z));
-      body.setColorAt(i, c.set(shirts[(Math.random() * shirts.length) | 0]));
-      heads.setColorAt(i, c.set(skins[(Math.random() * skins.length) | 0]));
-    });
-    body.frustumCulled = heads.frustumCulled = false;
-    this.scene.add(body, heads);
+    this.crowd = new Crowd(this.scene, seats, this.uniforms);
   }
 
   surrounds() {

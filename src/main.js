@@ -303,6 +303,7 @@ const on = {
 
 // --- playing a match from start to finish --------------------------------------------
 let ctx = null; // what this match belongs to: an exhibition, or { tid, fid } in a tournament
+const freshGround = () => world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); // new signs, and fans in the right colours
 const saveLive = () => db.setLive({ ctx, match: match.save() });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -310,7 +311,7 @@ function begin(setup, where) {
   ctx = where;
   sound.start(); sound.click();
   match.events.length = 0;
-  match.reset(setup);
+  match.reset(setup); freshGround();
   playInnings();
 }
 /** Bat if any of it is yours, otherwise play it out on paper. */
@@ -323,7 +324,7 @@ function playInnings() {
 function resumeSaved() {
   sound.start(); sound.click();
   ctx = db.live.ctx;
-  match.load(db.live.match);
+  match.load(db.live.match); freshGround();
   dressTeams();
   if (match.phase === 'over') { match.events.length = 0; showCard(); } else { setMode('play'); drawHud(); }
 }
@@ -528,6 +529,6 @@ function tick(dt) {
   if (mode !== 'start') drawMap();
   renderer.render(scene, camera);
 }
-drawHud(); menu.draw();
+freshGround(); drawHud(); menu.draw();
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.game = { match, db, begin, menu, camera, batCam, renderer, view, tick, sun, get mode() { return mode; }, freeze() { mode = 'paused'; }, thaw() { mode = 'play'; } };
+if (new URLSearchParams(location.search).has('debug')) window.game = { world, match, db, begin, menu, camera, batCam, renderer, view, tick, sun, get mode() { return mode; }, freeze() { mode = 'paused'; }, thaw() { mode = 'play'; } };

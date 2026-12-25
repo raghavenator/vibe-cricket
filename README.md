@@ -6,10 +6,10 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 ## Ways to play
 
-Six teams of six (Blue, Coral, Gold, Purple, Teal, Black), five overs and five wickets a side.
+Eight teams of six (Blue, Coral, Gold, Purple, Teal, Black, White, Pink), five overs and five wickets a side.
 
 - **Exhibition**: any two teams. Bat for both, or for one and let the other be simulated.
-- **Tournaments**: a league, a league with playoffs, or a knockout cup for three to six teams. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept.
+- **Tournaments**: a league or a league with playoffs for three to eight teams, or a knockout cup for four or eight. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept.
 - **Career**: create one batter and enter tournaments with a team. You only face your own balls, and once you are out the innings is simulated. Stats are kept per tournament and overall.
 
 Tournament and career matches start with a toss: call it, and choose to bat or bowl if you win. Progress, including a match you leave halfway, is saved in your browser.
@@ -47,4 +47,4 @@ npm run stamp    # refresh file versions in index.html before committing
 npm run balance  # bots play hundreds of innings and print the scoring mix
 ```
 
-There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `bat.js` makes the bat, `world.js` builds the ground, `teams.js` holds the teams, `season.js` runs tournaments and stats, `menu.js` draws the screens outside a match, `crest.js` draws the team badges, `store.js` saves, and `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
+There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `bat.js` makes the bat, `world.js` builds the ground, `crowd.js` fills the stands, `teams.js` holds the teams, `season.js` runs tournaments and stats, `menu.js` draws the screens outside a match, `crest.js` draws the team badges, `store.js` saves, and `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
