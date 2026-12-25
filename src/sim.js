@@ -12,7 +12,7 @@ export const CREASE = 1.22;
 export const STUMP_H = 0.711;
 export const FIELD = { cx: 10.06, r: 55 }; // rope: ~65 m straight, ~45 m behind
 export const BALL_R = 0.065; // real ball is 0.036, doubled-ish so you can see it
-export const BAT = { arm: 0.55, sweet: 0.6, toe: 0.84, half: 0.035 };
+export const BAT = { sweet: 0.56, toe: 0.84, half: 0.035 };
 export const RELEASE = { x: 18.75, y: 2.05, z: 0.55 };
 export const WICKETS = 5;
 
@@ -20,7 +20,16 @@ const G = 9.81;
 const DRAG = 0.0078;
 const H = 1 / 480;
 const RUN_TIME = 2.45;
-const SPEED_CAP = 42;
+const SPEED_CAP = 40;
+
+// Bat angle in degrees (0 points at the bowler, -90 straight down, below -180 is
+// the backlift), how far the hands lead it, and how far they are from the shoulder.
+const SWING = [
+  [-235, 95, 0.3], [-200, 78, 0.42], [-147, 36, 0.46], [-107, 18, 0.42], [-81, 12, 0.43],
+  [-62, 18, 0.48], [-42, 20, 0.54], [0, 4, 0.55], [60, -8, 0.5], [100, -16, 0.42],
+];
+const SWING_MIN = -235, SWING_MAX = 100, SWING_RATE = 1650;
+const DEG = Math.PI / 180;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hyp = Math.hypot;
@@ -116,7 +125,7 @@ export class Match {
     this.overLog = [];
     this.history = [];
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, sx: 0.9, sy: 0.35, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -191,39 +200,38 @@ export class Match {
 
   // --- bat -----------------------------------------------------------------
 
-  /** Shoulder, hands and blade from the smoothed pointer. Two-link reach. */
+  /**
+   * The bat points out from the shoulder towards the pointer, so sweeping the
+   * pointer round the batter swings arms and bat as one. Where the hands sit
+   * for each bat angle is the SWING table.
+   */
   solveBat(dt) {
     const b = this.bat, p = this.pointer;
     const lean = clamp((p.x - 1.15) * 0.75, -0.3, 0.9);
-    const crouch = 0.13 * Math.abs(lean) + clamp(0.55 - p.y, 0, 0.5) * 0.35;
+    const crouch = 0.13 * Math.abs(lean) + clamp(0.55 - p.y, 0, 0.5) * 0.12;
     const kb = dt ? 1 - Math.exp(-dt / 0.07) : 1;
     b.leanX += (lean - b.leanX) * kb;
     b.crouch += (crouch - b.crouch) * kb;
-    b.shX = 1.05 + b.leanX * 0.9;
+    b.shX = 0.98 + b.leanX * 0.8;
     b.shY = 1.38 - b.crouch;
 
-    let mx = (p.x - b.sx) * (dt ? 1 - Math.exp(-dt / 0.022) : 1);
-    let my = (p.y - b.sy) * (dt ? 1 - Math.exp(-dt / 0.022) : 1);
-    const m = hyp(mx, my), cap = 31 * (dt || 1);
-    if (m > cap) { mx *= cap / m; my *= cap / m; }
-    b.sx += mx; b.sy += my;
-
-    const { arm, sweet, toe } = BAT;
-    for (let i = 0; i < 4; i++) {
-      const dx = b.sx - b.shX, dy = b.sy - b.shY;
-      const d = clamp(hyp(dx, dy), 0.28, (arm + sweet) * 0.995);
-      const th = Math.atan2(dy, dx);
-      const bend = Math.acos(clamp((arm * arm + d * d - sweet * sweet) / (2 * arm * d), -1, 1));
-      b.hx = b.shX + arm * Math.cos(th + bend);
-      b.hy = b.shY + arm * Math.sin(th + bend);
-      b.sx = b.shX + d * Math.cos(th);
-      b.sy = b.shY + d * Math.sin(th);
-      b.dx = (b.sx - b.hx) / sweet;
-      b.dy = (b.sy - b.hy) / sweet;
-      const low = 0.04 - (b.hy + b.dy * toe);
-      if (low <= 0) break;
-      b.sy += low; // keep the toe out of the turf
+    const dx = p.x - b.shX, dy = p.y - b.shY;
+    if (hyp(dx, dy) > 0.2) { // too close to the shoulder and the angle is just noise
+      let a = Math.atan2(dy, dx) / DEG;
+      if (a > (SWING_MAX + SWING_MIN + 360) / 2) a -= 360; // behind the head counts as backlift
+      const want = clamp(a, SWING_MIN, SWING_MAX);
+      const move = (want - b.angle) * (dt ? 1 - Math.exp(-dt / 0.026) : 1);
+      b.angle += dt ? clamp(move, -SWING_RATE * dt, SWING_RATE * dt) : move;
     }
+    let i = 1;
+    while (i < SWING.length - 1 && b.angle > SWING[i][0]) i++;
+    const [a0, l0, r0] = SWING[i - 1], [a1, l1, r1] = SWING[i], k = (b.angle - a0) / (a1 - a0);
+    const th = (b.angle + l0 + (l1 - l0) * k) * DEG, reach = r0 + (r1 - r0) * k;
+    b.dx = Math.cos(b.angle * DEG);
+    b.dy = Math.sin(b.angle * DEG);
+    b.hx = b.shX + reach * Math.cos(th);
+    b.hy = b.shY + reach * Math.sin(th);
+    b.hy += Math.max(0, 0.04 - (b.hy + b.dy * BAT.toe)); // keep the toe out of the turf
   }
 
   /** Title screen and pauses: the bat still follows you, nothing else moves. */
@@ -247,7 +255,7 @@ export class Match {
     const side = s0 >= 0 ? 1 : -1;
     let nx = -bt.dy * side, ny = bt.dx * side;
     // A touch of help: the face plays a little straighter than it really is.
-    nx += Math.sign(nx) * 0.35;
+    nx += Math.sign(nx) * 0.55;
     const nl = hyp(nx, ny);
     nx /= nl; ny /= nl;
     const cvx = (bt.hx + bt.dx * u - (a.hx + a.dx * u)) / H;
@@ -257,8 +265,8 @@ export class Match {
     if (vn >= 0) return false;
 
     // Apparent restitution: lively in the middle, dead at the toe and handle.
-    const mid = Math.exp(-(((u - BAT.sweet) / 0.17) ** 2));
-    const q = -0.1 + 0.4 * mid;
+    const mid = Math.exp(-(((u - BAT.sweet) / 0.26) ** 2));
+    const q = 0.02 + 0.27 * mid;
     const tx = -ny, ty = nx, vt = (rvx * tx + rvy * ty) * 0.75;
     let vx = cvx + tx * vt - q * vn * nx;
     let vy = cvy + ty * vt - q * vn * ny;
@@ -266,7 +274,7 @@ export class Match {
     if (sp > SPEED_CAP) { vx *= SPEED_CAP / sp; vy *= SPEED_CAP / sp; sp = SPEED_CAP; }
 
     // Early goes to leg, late goes to off, a mishit goes anywhere.
-    const early = b.x - (bt.shX + 0.6);
+    const early = b.x - (bt.shX + 0.35);
     const az = clamp(-early * 1.1 + this.rand(-1, 1) * (0.08 + 0.4 * (1 - mid)), -0.75, 0.75);
     b.vz = vx * Math.sin(az) * Math.sign(vx || 1);
     b.vx = vx * Math.cos(az);
@@ -341,7 +349,7 @@ export class Match {
       const r = radius(nx, nz), lim = FIELD.r - 0.5;
       if (r > lim) { nx = FIELD.cx + (nx - FIELD.cx) * lim / r; nz *= lim / r; }
       f.x = nx; f.z = nz;
-      if (!want && f.v < 1 && this.phase !== 'runup') f.heading = Math.atan2(this.ball.z - f.z, this.ball.x - f.x);
+      if (!want && f.v < 1 && this.phase !== 'runup' && this.ball.held !== f && f.state !== 'celebrate') f.heading = Math.atan2(this.ball.z - f.z, this.ball.x - f.x);
       if (f.state !== 'idle' && f.state !== 'celebrate' && f.t > 0.7) f.state = 'idle';
     }
   }

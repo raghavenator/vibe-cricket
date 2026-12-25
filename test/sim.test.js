@@ -13,7 +13,7 @@ test('the ground uses real cricket dimensions', () => {
 test('every innings ends, and the score adds up ball by ball', () => {
   for (let s = 1; s <= 12; s++) {
     const rng = seeded(s), m = new Match(rng);
-    innings(m, new Bot(m, rng, { cx: 2, loft: 0.3, err: 0.05 }), 2000);
+    innings(m, new Bot(m, rng, { cx: 1.8, err: 0.05 }), 2000);
     assert.equal(m.phase, 'over'); assert.equal(m.wickets, WICKETS); assert.equal(m.history.length, m.balls);
     assert.equal(m.history.reduce((a, b) => a + (b === 'W' ? 0 : b), 0), m.runs);
   }
@@ -32,13 +32,13 @@ test('leaving a straight ball gets you bowled', () => {
 
 test('contact further in front goes higher', () => {
   const loft = (cx) => {
-    const rng = seeded(4), m = new Match(rng), bot = new Bot(m, rng, { cx, loft: 0, err: 0, power: 24 }), a = [];
+    const rng = seeded(4), m = new Match(rng), bot = new Bot(m, rng, { cx, err: 0, power: 22 }), a = [];
     while (a.length < 25) { bot.tick(); m.update(m.timeScale / 60); for (const e of m.events.splice(0)) if (e.type === 'bat') a.push(e.loft); if (m.phase === 'over') m.reset(); }
     return a.reduce((x, y) => x + y) / a.length;
   };
-  const late = loft(1.35), mid = loft(1.75), front = loft(2.15);
+  const late = loft(1.0), mid = loft(1.5), front = loft(2.1);
   assert.ok(late < mid && mid < front, `${late} ${mid} ${front}`);
-  assert.ok(late < 0 && front > 0.35);
+  assert.ok(late < 0.25 && front > 0.45);
 });
 
 test('the bat never stretches or goes underground', () => {
@@ -53,6 +53,15 @@ test('the bat never stretches or goes underground', () => {
   }
 });
 
+test('the bat points from the shoulder towards the pointer', () => {
+  const m = new Match(seeded(1));
+  for (const deg of [-200, -150, -90, -45, 0, 45]) {
+    const a = (deg * Math.PI) / 180;
+    for (let i = 0; i < 120; i++) { m.pointer = { x: m.bat.shX + 1.1 * Math.cos(a), y: m.bat.shY + 1.1 * Math.sin(a) }; m.idle(1 / 60); }
+    assert.ok(Math.abs(m.bat.angle - deg) < 3, `${deg}: ${m.bat.angle}`);
+  }
+});
+
 test('results do not depend on the frame rate', () => {
   const play = (hz) => { const m = new Match(seeded(2)); m.pointer = { x: 1.6, y: 0.5 }; for (let i = 0; i < hz * 40; i++) m.update(1 / hz); return m.history.slice(0, 4).join(); };
   assert.equal(play(60), play(120));
@@ -61,7 +70,7 @@ test('results do not depend on the frame rate', () => {
 test('the second team chases, and the result matches the scores', () => {
   const seen = new Set();
   for (let s = 1; s <= 24; s++) {
-    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 2, loft: 0.3, err: 0.05 });
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.8, err: 0.05 });
     innings(m, bot, 2000);
     assert.equal(m.result, null);
     m.startChase();

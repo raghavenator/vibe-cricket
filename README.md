@@ -6,7 +6,7 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 ## How to bat
 
-The batter's arms and bat follow your pointer. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
+The bat points out from the batter's shoulder towards your pointer, so sweep it round in an arc to swing. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
 
 - **Play it late** and the ball stays on the ground.
 - **Meet it under your eyes** for a flat, hard drive.
@@ -31,6 +31,7 @@ Keys: `P` or `Esc` to pause, `M` to mute.
 ```
 npm start      # http://localhost:5188, no install needed
 npm test       # match rules and physics
+npm run stamp    # refresh file versions in index.html before committing
 npm run balance  # bots play hundreds of innings and print the scoring mix
 ```
 

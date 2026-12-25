@@ -124,7 +124,7 @@ function toPlane(x, y) {
   return ray.ray.intersectPlane(plane, V());
 }
 function setPointer(x, y) {
-  const dx = x - 1.3, dy = y - 1.25, d = Math.hypot(dx, dy), k = d > 2 ? 2 / d : 1;
+  const dx = x - 1.3, dy = y - 1.25, d = Math.hypot(dx, dy), k = d > 1.6 ? 1.6 / d : 1;
   match.pointer.x = 1.3 + dx * k; match.pointer.y = 1.25 + dy * k;
 }
 let finger = null;

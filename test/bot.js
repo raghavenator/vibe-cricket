@@ -12,26 +12,25 @@ export function seeded(seed) {
 }
 
 export class Bot {
-  /** err: timing/aim noise. loft: upward swing slope. power: swing speed in m/s. */
-  constructor(match, rng, { err = 0.02, loft = 0.35, power = 26, block = false, cx = 1.7 } = {}) {
-    Object.assign(this, { match, rng, err, loft, power, block, cx, plan: null });
+  /** Sweeps the pointer past the batter's feet. cx: where it meets the ball. err: timing noise. power: pointer speed in m/s. */
+  constructor(match, rng, { err = 0.02, power = 22, block = false, cx = 1.6 } = {}) {
+    Object.assign(this, { match, rng, err, power, block, cx, plan: null });
   }
   tick() {
     const m = this.match;
-    if (m.phase === 'runup') { this.plan = null; m.pointer = this.block ? { x: 1.5, y: 0.4 } : { x: 0.45, y: 0.75 }; return; }
+    if (m.phase === 'runup') { this.plan = null; m.pointer = this.block ? { x: 1.3, y: 0.3 } : { x: 0.1, y: 0.8 }; return; }
     if (m.phase !== 'delivery') return;
     if (!this.plan) {
       const b = { ...m.ball }, d = m.delivery;
       let t = 0, seen = false;
       while (b.x > this.cx) { if (stepBall(b, 1 / 480, seen ? 0.5 : d.ey, seen ? 0.85 : d.fh)) seen = true; t += 1 / 480; }
       const g = () => (this.rng() + this.rng() - 1) * this.err;
-      this.plan = { at: m.time + t + g(), y: b.y + g() * 5, slope: this.loft + g() * 6 };
+      this.plan = { at: m.time + t + g(), y: 0.35 + g() * 3 };
     }
     const p = this.plan;
-    if (this.block) { m.pointer = { x: 1.6, y: Math.max(0.3, p.y) }; return; }
-    const s = (m.time - p.at) * this.power + 0.25; // lead for the bat's lag
-    if (s < -1.6) m.pointer = { x: 0.45, y: 0.75 };
-    else m.pointer = { x: this.cx + Math.min(s, 1.4), y: Math.max(0.1, p.y + s * p.slope) };
+    if (this.block) { m.pointer = { x: 1.3, y: 0.3 }; return; }
+    const s = (m.time - p.at) * this.power + 0.6; // lead for the bat's lag
+    m.pointer = s < -this.cx ? { x: 0.1, y: 0.8 } : { x: this.cx + Math.min(s, 1.4), y: p.y + Math.max(0, s) * 0.5 };
   }
 }
 

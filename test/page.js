@@ -4,7 +4,7 @@ const g = window.game, m = g.match;
 export function setup(opts = {}, seed = 3) {
   (document.getElementById('start').hidden ? document.getElementById('again') : document.getElementById('play')).click();
   g.freeze();
-  window.bot = new Bot(m, seeded(seed), { cx: 1.75, loft: 0.1, err: 0.01, power: 26, ...opts });
+  window.bot = new Bot(m, seeded(seed), { cx: 1.5, err: 0.01, power: 22, ...opts });
   window.adv = (cond, max = 3000) => {
     g.thaw(); let i = 0;
     do { window.bot.tick(); g.tick(1 / 60); i++; } while (!cond(m) && i < max);
@@ -31,7 +31,7 @@ export function snap(cols = 3) {
 /** Play in real time through genuine pointer events. type: 'mouse' or 'touch'. */
 export async function live(type, seconds, opts = {}) {
   const real = m.pointer, want = { x: 0.5, y: 0.7 };
-  const bot = new Bot(new Proxy(m, { set: (t, k, v) => (k === 'pointer' ? (Object.assign(want, v), true) : ((t[k] = v), true)) }), Math.random, { cx: 1.8, loft: 0.2, err: 0.02, power: 26, ...opts });
+  const bot = new Bot(new Proxy(m, { set: (t, k, v) => (k === 'pointer' ? (Object.assign(want, v), true) : ((t[k] = v), true)) }), Math.random, { cx: 1.5, err: 0.02, power: 20, ...opts });
   const px = (p) => { const v = g.sun.position.clone().set(p.x, p.y, 0).project(g.batCam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
   const send = (t, x, y) => document.getElementById('game').dispatchEvent(new PointerEvent(t, { pointerType: type, pointerId: 7, clientX: x, clientY: y, bubbles: true }));
   let fx = innerWidth * 0.75, fy = innerHeight * 0.6, hits = 0, worst = 0, frames = 0, last = performance.now(), ph = '';
