@@ -148,18 +148,20 @@ document.addEventListener('touchmove', (e) => { if (!e.target.closest('.card')) 
 
 // --- hud ---------------------------------------------------------------------------
 const store = { get best() { try { return +localStorage.getItem('vibe-cricket-best') || 0; } catch { return 0; } }, set best(v) { try { localStorage.setItem('vibe-cricket-best', v); } catch { /* private mode */ } } };
-const rate = () => (match.balls ? Math.round((match.runs / match.balls) * 100) : 0);
+const perOver = (runs, balls) => (balls > 0 ? ((runs / balls) * 6).toFixed(2) : '0.00');
 const overs = (balls) => `${Math.floor(balls / 6)}.${balls % 6}`;
 const CLASS = { 0: 'dot', 4: 'four', 6: 'six', W: 'out' };
 function drawHud() {
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
   $('overs').textContent = `${overs(match.balls)} / ${OVERS}`;
-  $('sr').textContent = rate(); $('team').textContent = TEAMS[match.team].name; $('team').classList.toggle('coral', match.team === 1);
+  $('rr').textContent = perOver(match.runs, match.balls); $('team').textContent = TEAMS[match.team].name; $('team').classList.toggle('coral', match.team === 1);
   $('bestLabel').textContent = match.target ? 'To win' : 'Best';
   $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${OVERS * 6 - match.balls}` : Math.max(store.best, match.runs);
   const left = OVERS * 6 - match.balls, runsLeft = match.target - match.runs;
   $('bar').classList.toggle('chase', !!match.target);
   $('need').hidden = !match.target || runsLeft <= 0 || left <= 0;
+  for (const id of ['req', 'reqLabel']) $(id).hidden = $('need').hidden;
+  $('req').textContent = perOver(runsLeft, left);
   $('need').textContent = `Need ${runsLeft} from ${left} ball${left === 1 ? '' : 's'}`;
   const fig = match.card.bowlers.find((b) => b.name === match.bowler);
   $('bowler').innerHTML = `<b>${match.bowler}</b> <small>${match.type.label}</small> <em>${fig ? `${fig.wickets}-${fig.runs}` : '0-0'}</em>`;
@@ -248,7 +250,7 @@ function scorecard(team, s) {
   const fow = falls.map((f) => `${f.wicket}/${f.runs} (${f.name}, ${overs(f.balls)})`).join(', ');
   const head = (first, cols) => `<tr><th scope="col">${first}</th>${cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr>`;
   return `<table class="bat">${head('Batting', ['R', 'B', '4s', '6s', 'SR'])}${bat}</table>
-    <p class="total"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}</b><span>${overs(s.balls)} overs</span></p>
+    <p class="total"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}</b><span>${overs(s.balls)} overs, ${perOver(s.runs, s.balls)} an over</span></p>
     ${waiting ? `<p class="line"><b>Yet to bat</b> ${waiting}</p>` : ''}
     ${fow ? `<p class="line"><b>Fall of wickets</b> ${fow}</p>` : ''}
     ${bowl ? `<table class="bowl">${head('Bowling', ['O', 'R', 'W', 'Econ'])}${bowl}</table>` : ''}
