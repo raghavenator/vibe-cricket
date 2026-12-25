@@ -1,6 +1,7 @@
 // People. Each figure is a handful of tapered limbs posed by joint positions,
 // with two-bone IK for elbows and knees. Poses are written in world space.
 import * as THREE from 'three';
+import { batParts } from './bat.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -101,12 +102,7 @@ export class Figure {
     }
     if (bat) {
       this.bat = new THREE.Group(); this.group.add(this.bat); this.bat.matrixAutoUpdate = false;
-      const willow = mat(0xe9c890, 0.6);
-      const face = add(roundBox(0.045, 0.56, 0.125, 0.018), willow, this.bat); face.position.y = 0.555;
-      const spine = add(roundBox(0.05, 0.4, 0.05, 0.02), willow, this.bat); spine.position.set(-0.022, 0.6, 0);
-      const sticker = add(new THREE.BoxGeometry(0.05, 0.16, 0.127), mat(0xf26b3a, 0.6), this.bat); sticker.position.set(0.001, 0.42, 0);
-      const sh = add(geo.limb(0.018, 0.05), willow, this.bat); sh.position.y = 0.25; sh.scale.set(0.8, 0.09, 1);
-      const handle = add(new THREE.CylinderGeometry(0.019, 0.019, 0.36, 10), mat(0x1f2a44, 0.9), this.bat); handle.position.y = 0.06;
+      for (const [g, m] of batParts()) add(g, m || TR, this.bat);
     }
   }
 
@@ -342,7 +338,7 @@ export function batterPose(fig, bat, t) {
     feet: [V(1.28 + Math.max(0, lx) * 1.05 + Math.min(0, lx) * 0.3, 0.085, -0.3), V(0.72 + Math.min(0, lx) * 0.5 + Math.max(0, lx) * 0.12, 0.085, -0.42)],
     footYaw: [0.55, 1.45], kneePole: V(0.7, 0.1, 0.8), elbowPole: [V(lerp(0.7, 0.2, fwd), lerp(-0.5, 1, fwd), 0.2), V(lerp(-1, -0.2, fwd), lerp(0.35, -1, fwd), 0.3)],
   });
-  fig.setBat(H.x, H.y, H.z, dir, V(-bat.dy, bat.dx, 0));
+  fig.setBat(H.x, H.y, H.z, dir, V(-bat.dy, bat.dx, -0.45)); // turned a little, so the camera sees more than its edge
 }
 
 /**

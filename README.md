@@ -47,4 +47,4 @@ npm run stamp    # refresh file versions in index.html before committing
 npm run balance  # bots play hundreds of innings and print the scoring mix
 ```
 
-There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `world.js` builds the ground, `teams.js` holds the teams, `season.js` runs tournaments and stats, `menu.js` draws the screens outside a match, `crest.js` draws the team badges, `store.js` saves, and `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
+There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `bat.js` makes the bat, `world.js` builds the ground, `teams.js` holds the teams, `season.js` runs tournaments and stats, `menu.js` draws the screens outside a match, `crest.js` draws the team badges, `store.js` saves, and `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
