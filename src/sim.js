@@ -43,6 +43,7 @@ const DEG = Math.PI / 180;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hyp = Math.hypot;
+const ease = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 export const BOWLERS = {
   medium: { label: 'Medium pace', kph: [108, 122], run: 5.2, runTime: 2.3, scale: 0.6, keeper: -8.5 },
@@ -139,7 +140,7 @@ export class Match {
     this.striker = 0; this.partner = 1;
     this.card.batters[0].in = this.card.batters[1].in = true;
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, rise: 0, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -221,6 +222,10 @@ export class Match {
    * The bat points out from the shoulder towards the pointer, so sweeping the
    * pointer round the batter swings arms and bat as one. Where the hands sit
    * for each bat angle is the SWING table.
+   *
+   * Bring the pointer in close and it changes: the bat hangs near-vertical with
+   * the blade level with the pointer, so raising it lifts the hands and front
+   * elbow (short balls) and lowering it digs out the full ones.
    */
   solveBat(dt) {
     const b = this.bat, p = this.pointer;
@@ -231,29 +236,39 @@ export class Match {
     b.leanX += (lean - b.leanX) * kb;
     b.crouch += (crouch - b.crouch) * kb;
     b.shX = 0.98 + b.leanX * 0.8;
-    b.shY = 1.38 - b.crouch;
+    b.rise += (clamp(p.y - 1.2, 0, 0.7) * 0.14 - b.rise) * kb; // up on the toes
+    b.shY = 1.38 - b.crouch + b.rise;
 
     const dx = p.x - b.shX, dy = p.y - b.shY;
     const far = hyp(dx, dy);
-    if (far > 0.2) { // too close to the shoulder and the angle is just noise
-      let a = Math.atan2(dy, dx) / DEG;
-      if (a > (SWING_MAX + SWING_MIN + 360) / 2) a -= 360; // behind the head counts as backlift
-      const want = clamp(a, SWING_MIN, SWING_MAX);
-      if (dt) {
-        const w = SWING_SPRING * clamp(far / 0.7, 0.35, 1); // calmer when the pointer is near the body
-        b.spin += (w * w * (want - b.angle) - 2 * w * b.spin) * real;
-        b.spin = clamp(b.spin, -SWING_RATE, SWING_RATE);
-      } else { b.angle = want; b.spin = 0; }
-    } else b.spin *= Math.exp(-real * 12);
+    const close = (1 - ease(far, 0.6, 1)) * ease(dx, -0.35, -0.05);
+    let point = Math.atan2(dy, dx) / DEG;
+    if (point > (SWING_MAX + SWING_MIN + 360) / 2) point -= 360; // behind the head counts as backlift
+    point = clamp(point, SWING_MIN, SWING_MAX);
+    const hang = -104 + 55 * dx + 90 * Math.max(0, dy);
+    const want = point + (hang - point) * close;
+    // Hands when close in, relative to the shoulder.
+    const nx = 0.3 + 0.3 * dx, ny = Math.min(dy + 0.47, 0.32 + 0.35 * Math.max(0, dy));
+    if (dt) {
+      const calm = clamp(far / 0.7, 0.35, 1);
+      const w = SWING_SPRING * (calm + (1 - calm) * close);
+      b.spin = clamp(b.spin + (w * w * (want - b.angle) - 2 * w * b.spin) * real, -SWING_RATE, SWING_RATE);
+      const kh = 1 - Math.exp(-real / 0.05);
+      b.close += (close - b.close) * kh;
+      b.nx += (nx - b.nx) * kh;
+      b.ny += (ny - b.ny) * kh;
+    } else Object.assign(b, { angle: want, spin: 0, close, nx, ny });
     b.angle = clamp(b.angle + b.spin * real, SWING_MIN, SWING_MAX);
+
     let i = 1;
     while (i < SWING.length - 1 && b.angle > SWING[i][0]) i++;
     const [a0, l0, r0] = SWING[i - 1], [a1, l1, r1] = SWING[i], k = (b.angle - a0) / (a1 - a0);
     const th = (b.angle + l0 + (l1 - l0) * k) * DEG, reach = r0 + (r1 - r0) * k;
     b.dx = Math.cos(b.angle * DEG);
     b.dy = Math.sin(b.angle * DEG);
-    b.hx = b.shX + reach * Math.cos(th);
-    b.hy = b.shY + reach * Math.sin(th);
+    const ox = reach * Math.cos(th), oy = reach * Math.sin(th);
+    b.hx = b.shX + ox + (b.nx - ox) * b.close;
+    b.hy = b.shY + oy + (b.ny - oy) * b.close;
     b.hy += Math.max(0, 0.04 - (b.hy + b.dy * BAT.toe)); // keep the toe out of the turf
   }
 

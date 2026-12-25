@@ -11,6 +11,7 @@ The bat points out from the batter's shoulder towards your pointer, so sweep it 
 - **Play it late** and the ball stays on the ground.
 - **Meet it under your eyes** for a flat, hard drive.
 - **Reach out in front** to hit it in the air.
+- **Bring the pointer in close and lift it** to raise your hands for short balls; lower it to dig out yorkers.
 
 Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You bat for both teams: set a total with Blue, then chase it with Coral, five overs and five wickets each, with a full scorecard for both innings. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
 

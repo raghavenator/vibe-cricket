@@ -62,6 +62,17 @@ test('the bat points from the shoulder towards the pointer', () => {
   }
 });
 
+test('close to the body, raising the pointer lifts the hands and keeps the bat upright', () => {
+  const m = new Match(seeded(1)), hands = [];
+  for (const y of [0.5, 0.8, 1.1, 1.4, 1.7]) {
+    for (let i = 0; i < 120; i++) { m.pointer = { x: 1.4, y }; m.idle(1 / 60); }
+    hands.push(m.bat.hy);
+    if (y < 1.5) assert.ok(m.bat.angle > -115 && m.bat.angle < -60, `${y}: ${m.bat.angle}`);
+  }
+  hands.forEach((h, i) => i && assert.ok(h > hands[i - 1], hands.join()));
+  assert.ok(hands[4] - hands[0] > 0.6, hands.join());
+});
+
 test('the bat has weight, and feels the same in the run-up and the delivery', () => {
   const swing = (phase) => {
     const m = new Match(seeded(1));

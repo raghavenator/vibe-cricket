@@ -339,7 +339,7 @@ export function batterPose(fig, bat, t) {
     axis: V(-Math.cos(open), lerp(0.1, -0.42, fwd), Math.sin(open)), // left shoulder leads
     hands: [H.clone().addScaledVector(dir, -0.045), H.clone().addScaledVector(dir, 0.055)],
     feet: [V(1.28 + Math.max(0, lx) * 1.05 + Math.min(0, lx) * 0.3, 0.085, -0.3), V(0.72 + Math.min(0, lx) * 0.5 + Math.max(0, lx) * 0.12, 0.085, -0.42)],
-    footYaw: [0.55, 1.45], kneePole: V(0.7, 0.1, 0.8), elbowPole: [V(lerp(0.7, 0.35, fwd), lerp(-0.5, 1, fwd), 0.25), V(lerp(-1, -0.2, fwd), lerp(0.35, -1, fwd), 0.3)],
+    footYaw: [0.55, 1.45], kneePole: V(0.7, 0.1, 0.8), elbowPole: [V(lerp(0.7, 0.2, fwd), lerp(-0.5, 1, fwd), 0.2), V(lerp(-1, -0.2, fwd), lerp(0.35, -1, fwd), 0.3)],
   });
   fig.setBat(H.x, H.y, H.z, dir, V(-bat.dy, bat.dx, 0));
 }
