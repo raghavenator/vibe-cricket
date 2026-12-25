@@ -17,7 +17,7 @@ function shuffle(a, rng) {
 
 /** `mine` lists the teams you bat for. `career` is a copy of the career batter, whose team is always in. */
 export function createTournament({ name, kind, teams, mine = [], rounds = 1, career = null }, rng = Math.random) {
-  const t = { id: uid(), name, kind, teams: [...teams], mine: [...mine], rounds, career, fixtures: [], stats: { bat: {}, bowl: {} }, champion: null, runnerUp: null };
+  const t = { id: uid(), name, kind, teams: [...teams], mine: [...mine], rounds, career, fixtures: [], stats: { bat: {}, bowl: {} }, champion: null, runnerUp: null, played: Date.now() };
   const draw = shuffle(teams, rng);
   if (kind === 'cup') buildCup(t, draw, rng); else buildLeague(t, draw, rounds, rng);
   return t;
@@ -70,6 +70,24 @@ export function setupFor(t, f, both = false) {
   };
 }
 
+/**
+ * The toss, for a match you play in. `team` calls it. Lose, and the other side picks for themselves.
+ * It is kept on the fixture, so backing out does not get you another go.
+ */
+export function flip(f, team, call, rng = Math.random) {
+  if (f.toss) return f.toss;
+  const landed = rng() < 0.5 ? 'heads' : 'tails', other = f.sides.find((s) => s !== team);
+  f.toss = { team, call, landed, winner: call === landed ? team : other, bats: null };
+  if (f.toss.winner === other) batFirst(f, rng() < 0.5 ? other : team);
+  return f.toss;
+}
+/** Settle who bats first after the toss. */
+export function batFirst(f, team) {
+  if (f.toss.bats !== null) return;
+  f.toss.bats = team;
+  if (f.sides[0] !== team) { f.sides = [f.sides[1], f.sides[0]]; f.from?.reverse(); }
+}
+
 /** Play a whole fixture on paper. */
 export function simulate(t, f, rng = Math.random) {
   const m = new Match(rng);
@@ -82,6 +100,7 @@ export function simulate(t, f, rng = Math.random) {
 /** Book a finished match: result, stats, and whatever it decides next. */
 export function record(t, f, scores, result, rng = Math.random) {
   if (f.scores) return f;
+  t.played = Date.now();
   f.scores = scores; f.text = resultText(f.sides, result); f.winner = result.winner === null ? null : f.sides[result.winner];
   if (f.winner === null && !isLeague(f)) {
     // Knockouts need a winner: most boundaries, then fewest wickets lost, then whoever batted second.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/sim.js';
 import { TEAMS, squadFor } from '../src/teams.js';
-import { createTournament, nextFixture, simulate, record, table, setupFor, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
+import { createTournament, nextFixture, simulate, record, table, setupFor, flip, batFirst, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
 import { Bot, seeded } from './bot.js';
 
 const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
@@ -106,4 +106,20 @@ test('a match saved after any ball carries on with the same card', () => {
     m.advance(); assert.equal(n.phase, m.phase); assert.equal(n.bowler, m.bowler); assert.deepEqual(n.overLog, m.overLog);
     play(n, rng); assert.equal(n.scores.length, 1);
   }
+});
+
+test('the toss is fair, sticks, and decides who bats first', () => {
+  const rng = seeded(17); let won = 0, first = 0; const n = 2000;
+  for (let i = 0; i < n; i++) {
+    const t = createTournament({ name: 'T', kind: 'cup', teams: [0, 1, 2, 3], career: { id: 'c', name: 'Me', team: 2, pos: 0 } }, rng);
+    const f = t.fixtures.find((x) => x.sides.includes(2)), other = f.sides.find((s) => s !== 2), c = flip(f, 2, i % 2 ? 'heads' : 'tails', rng);
+    assert.equal(c.winner === 2, c.call === c.landed);
+    if (c.winner === 2) { won++; assert.equal(c.bats, null); batFirst(f, i % 4 < 2 ? 2 : other); }
+    const was = JSON.stringify(f);
+    flip(f, 2, 'heads', rng); batFirst(f, other); assert.equal(JSON.stringify(f), was);
+    assert.equal(f.sides[0], c.bats); assert.deepEqual([...f.sides].sort(), [2, other].sort());
+    assert.equal(f.sides[setupFor(t, f).career.side], 2);
+    if (f.sides[0] === 2) first++;
+  }
+  assert.ok(Math.abs(won / n - 0.5) < 0.05, `won ${won}`); assert.ok(Math.abs(first / n - 0.5) < 0.05, `first ${first}`);
 });

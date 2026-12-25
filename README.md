@@ -12,7 +12,7 @@ Six teams of six (Blue, Coral, Gold, Purple, Teal, Black), five overs and five w
 - **Tournaments**: a league, a league with playoffs, or a knockout cup for three to six teams. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept.
 - **Career**: create one batter and enter tournaments with a team. You only face your own balls, and once you are out the innings is simulated. Stats are kept per tournament and overall.
 
-Progress, including a match you leave halfway, is saved in your browser.
+Tournament and career matches start with a toss: call it, and choose to bat or bowl if you win. Progress, including a match you leave halfway, is saved in your browser.
 
 ## How to bat
 

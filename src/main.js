@@ -308,7 +308,7 @@ function showCard() {
   const mine = setup.career && scores[setup.career.side]?.card.batters.find((b) => b.you);
   if (mine) $('endSub').textContent += mine.in ? ` ${mine.name} made ${mine.runs}${mine.out ? '' : ' not out'} from ${plural(mine.balls, 'ball')}.` : ` ${mine.name} didn't get to bat.`;
   if (record1) $('endSub').textContent += ' That is your best score yet.';
-  $('toMenu').textContent = result ? 'Main menu' : 'Save and leave'; $('toMenu').hidden = !!(result && t);
+  $('toMenu').textContent = result && !t ? 'Main menu' : 'Save and exit to main menu';
   showScores($('end'), setup.sides, scores);
   $('call').className = '';
   setMode('end');
@@ -336,7 +336,7 @@ $('again').onclick = () => {
   else begin(match.setup, ctx);
 };
 $('toMenu').onclick = () => toMenu('home');
-$('leave').onclick = () => { sound.start(); toMenu(ctx.tid ? 'tournament' : 'home', ctx.tid); };
+$('leave').onclick = () => { sound.start(); toMenu('home'); };
 $('skip').onclick = () => { match.skip(); $('skip').blur(); };
 const pause = () => { if (mode === 'play') { showScores($('paused'), match.setup.sides, [...match.scores, match]); setMode('paused'); sound.suspend(); } };
 const resume = () => { sound.start(); setMode('play'); };

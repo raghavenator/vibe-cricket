@@ -75,7 +75,12 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 /* Menus */
 .card.menu { width: min(600px, 100%); max-height: 100%; display: flex; flex-direction: column; padding: 24px 28px; } .menu > * { flex: none; } .card.menu.home { width: min(430px, 100%); }
 .menu > .scroll { flex: 0 1 auto; position: relative; } .menu .how { margin: 6px 0 14px; font-size: 18px; } .menu h2 { font-size: 36px; overflow-wrap: anywhere; } .menu ul { margin: 0; }
-.back { align-self: flex-start; background: none; color: var(--dim); padding: 6px 12px 8px 0; font-size: 17px; } .back:hover, .plain:hover { color: var(--cream); text-decoration: underline; }
+.back { align-self: flex-start; background: none; color: var(--dim); padding: 6px 12px 8px 0; font-size: 17px; } .top { display: flex; justify-content: space-between; } .top .back + .back { padding-right: 0; }
+.toss { display: flex; align-items: center; gap: 22px; padding: 10px 0 6px; } .toss p { font-size: 22px; line-height: 1.25; } .toss .late { animation: late .9s both; } @keyframes late { 0%, 85% { opacity: 0; } }
+.coin { flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-size: 46px; font-weight: 800; background: var(--sun); color: #6b4a00; box-shadow: inset 0 0 0 6px #e0a92c; } .coin.spin { animation: spin .85s cubic-bezier(.2, .7, .4, 1); }
+@keyframes spin { 0% { transform: translateY(0) rotateX(0); } 45% { transform: translateY(-34px) rotateX(1080deg); } 100% { transform: translateY(0) rotateX(1800deg); } } @media (prefers-reduced-motion: reduce) { .coin.spin, .toss .late { animation: none; } }
+.pair-b { display: flex; gap: 8px; flex: 1; } .pair-b .go { flex: 1; }
+.back:hover, .plain:hover { color: var(--cream); text-decoration: underline; }
 .mode { display: flex; flex-direction: column; gap: 1px; width: 100%; text-align: left; background: #1c3d33; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; } .mode b { font-size: 22px; line-height: 1.15; } .mode span { color: var(--dim); font-size: 16px; }
 .mode:hover { background: #27503f; } .mode.live { background: var(--coral); color: #2a0f04; } .mode.live span { color: #4b1d08; } .mode.live:hover { background: #ff8354; }
 .acts { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; } .card.wide .acts .go { margin-top: 0; } .plain { background: none; color: var(--dim); padding: 9px; font-size: 17px; } .go[disabled] { opacity: .45; cursor: default; }
