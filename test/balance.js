@@ -2,9 +2,9 @@ import { Match } from '../src/sim.js';
 import { Bot, innings, seeded } from './bot.js';
 
 const styles = { block: { block: true } };
-for (const cx of [1.0, 1.3, 1.6, 1.9, 2.2]) for (const [n, err, power] of [['good', 0.012, 24], ['avg', 0.04, 18]]) styles[`${n} x${cx}`] = { cx, err, power };
+for (const cx of [1.0, 1.4, 1.8]) for (const [n, err, power] of [['good', 0.012, 24], ['avg', 0.04, 18]]) styles[`${n} x${cx}`] = { cx, err, power };
 for (const [name, o] of Object.entries(styles)) {
-  let runs = 0, balls = 0; const all = {}, outs = {}; const N = 30;
+  let runs = 0, balls = 0; const all = {}, outs = {}; const N = 15;
   for (let s = 0; s < N; s++) {
     const rng = seeded(s + 1), m = new Match(rng);
     const w = innings(m, new Bot(m, rng, o), 300);

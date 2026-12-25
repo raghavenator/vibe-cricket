@@ -29,7 +29,7 @@ export class Bot {
     }
     const p = this.plan;
     if (this.block) { m.pointer = { x: 1.3, y: 0.3 }; return; }
-    const s = (m.time - p.at) * this.power + 0.6; // lead for the bat's lag
+    const s = (m.time - p.at) * this.power + 1.1; // lead for the bat's lag
     m.pointer = s < -this.cx ? { x: 0.1, y: 0.8 } : { x: this.cx + Math.min(s, 1.4), y: p.y + Math.max(0, s) * 0.5 };
   }
 }

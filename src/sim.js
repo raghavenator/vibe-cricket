@@ -28,7 +28,10 @@ const SWING = [
   [-235, 95, 0.3], [-200, 78, 0.42], [-147, 36, 0.46], [-107, 18, 0.42], [-81, 12, 0.43],
   [-62, 18, 0.48], [-42, 20, 0.54], [0, 4, 0.55], [60, -8, 0.5], [100, -16, 0.42],
 ];
-const SWING_MIN = -235, SWING_MAX = 100, SWING_RATE = 1650;
+const SWING_MIN = -235, SWING_MAX = 100;
+// The bat has weight: it winds up and settles like a damped spring, with a top speed.
+// Both are per real second, so the slowed-down delivery does not change the feel.
+const SWING_SPRING = 25, SWING_RATE = 760, POWER_SCALE = 0.67;
 const DEG = Math.PI / 180;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -125,7 +128,7 @@ export class Match {
     this.overLog = [];
     this.history = [];
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, angle: -110, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -209,20 +212,26 @@ export class Match {
     const b = this.bat, p = this.pointer;
     const lean = clamp((p.x - 1.15) * 0.75, -0.3, 0.9);
     const crouch = 0.13 * Math.abs(lean) + clamp(0.55 - p.y, 0, 0.5) * 0.12;
-    const kb = dt ? 1 - Math.exp(-dt / 0.07) : 1;
+    const real = dt / this.timeScale;
+    const kb = dt ? 1 - Math.exp(-real / 0.11) : 1;
     b.leanX += (lean - b.leanX) * kb;
     b.crouch += (crouch - b.crouch) * kb;
     b.shX = 0.98 + b.leanX * 0.8;
     b.shY = 1.38 - b.crouch;
 
     const dx = p.x - b.shX, dy = p.y - b.shY;
-    if (hyp(dx, dy) > 0.2) { // too close to the shoulder and the angle is just noise
+    const far = hyp(dx, dy);
+    if (far > 0.2) { // too close to the shoulder and the angle is just noise
       let a = Math.atan2(dy, dx) / DEG;
       if (a > (SWING_MAX + SWING_MIN + 360) / 2) a -= 360; // behind the head counts as backlift
       const want = clamp(a, SWING_MIN, SWING_MAX);
-      const move = (want - b.angle) * (dt ? 1 - Math.exp(-dt / 0.026) : 1);
-      b.angle += dt ? clamp(move, -SWING_RATE * dt, SWING_RATE * dt) : move;
-    }
+      if (dt) {
+        const w = SWING_SPRING * clamp(far / 0.7, 0.35, 1); // calmer when the pointer is near the body
+        b.spin += (w * w * (want - b.angle) - 2 * w * b.spin) * real;
+        b.spin = clamp(b.spin, -SWING_RATE, SWING_RATE);
+      } else { b.angle = want; b.spin = 0; }
+    } else b.spin *= Math.exp(-real * 12);
+    b.angle = clamp(b.angle + b.spin * real, SWING_MIN, SWING_MAX);
     let i = 1;
     while (i < SWING.length - 1 && b.angle > SWING[i][0]) i++;
     const [a0, l0, r0] = SWING[i - 1], [a1, l1, r1] = SWING[i], k = (b.angle - a0) / (a1 - a0);
@@ -236,7 +245,7 @@ export class Match {
 
   /** Title screen and pauses: the bat still follows you, nothing else moves. */
   idle(dt) {
-    for (let t = 0; t < Math.min(dt, 0.1); t += H) this.solveBat(H);
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= H) this.solveBat(Math.min(H, left));
     this.bat.prev = this.batPose();
   }
 
@@ -258,8 +267,9 @@ export class Match {
     nx += Math.sign(nx) * 0.55;
     const nl = hyp(nx, ny);
     nx /= nl; ny /= nl;
-    const cvx = (bt.hx + bt.dx * u - (a.hx + a.dx * u)) / H;
-    const cvy = (bt.hy + bt.dy * u - (a.hy + a.dy * u)) / H;
+    const power = this.timeScale / (H * POWER_SCALE); // judged on how fast you really swung
+    const cvx = (bt.hx + bt.dx * u - (a.hx + a.dx * u)) * power;
+    const cvy = (bt.hy + bt.dy * u - (a.hy + a.dy * u)) * power;
     const rvx = b.vx - cvx, rvy = b.vy - cvy;
     const vn = rvx * nx + rvy * ny;
     if (vn >= 0) return false;

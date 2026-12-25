@@ -9,7 +9,6 @@
 html, body { height: 100%; overflow: hidden; background: #7fb0cf; color: var(--cream); font: 500 16px/1.35 var(--face); font-stretch: condensed;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-body.playing #game { cursor: none; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 button:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
 

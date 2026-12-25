@@ -62,6 +62,21 @@ test('the bat points from the shoulder towards the pointer', () => {
   }
 });
 
+test('the bat has weight, and feels the same in the run-up and the delivery', () => {
+  const swing = (phase) => {
+    const m = new Match(seeded(1));
+    const aim = (deg) => { const a = (deg * Math.PI) / 180; m.pointer = { x: m.bat.shX + 1.1 * Math.cos(a), y: m.bat.shY + 1.1 * Math.sin(a) }; };
+    for (let i = 0; i < 200; i++) { aim(-200); m.idle(1 / 60); }
+    m.phase = phase;
+    let t = 0;
+    while (m.bat.angle < -40 && t < 3) { aim(-30); m.idle(m.timeScale / 240); t += 1 / 240; }
+    return t;
+  };
+  const a = swing('runup'), b = swing('delivery');
+  assert.ok(a > 0.22 && a < 0.4, `${a}s`);
+  assert.ok(Math.abs(a - b) < 0.03, `${a} vs ${b}`);
+});
+
 test('results do not depend on the frame rate', () => {
   const play = (hz) => { const m = new Match(seeded(2)); m.pointer = { x: 1.6, y: 0.5 }; for (let i = 0; i < hz * 40; i++) m.update(1 / hz); return m.history.slice(0, 4).join(); };
   assert.equal(play(60), play(120));
