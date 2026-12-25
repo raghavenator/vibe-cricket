@@ -344,6 +344,26 @@ export function batterPose(fig, bat, t) {
   fig.setBat(H.x, H.y, H.z, dir, V(-bat.dy, bat.dx, 0));
 }
 
+/**
+ * The non-striker waiting: a stride outside the crease, facing the striker, with
+ * the bat reached back so its toe is grounded behind the line.
+ */
+export function nonStrikerPose(fig, crease, z, t) {
+  const x = crease - 0.52, F = frame(x, z, Math.PI), b = Math.sin(t * 1.8) * 0.006;
+  const toe = V(crease + 0.2, 0.03, z + 0.36), hand = V(crease - 0.12, 0, z + 0.31);
+  const flat = Math.hypot(toe.x - hand.x, toe.z - hand.z);
+  hand.y = toe.y + Math.sqrt(0.84 ** 2 - flat ** 2);
+  fig.pose({
+    pelvis: F.at(-0.06, 0.84 + b, 0), chest: F.at(0.06, 1.31 + b, -0.03), head: F.at(0.16, 1.55 + b, -0.02),
+    axis: F.right.clone().addScaledVector(F.fwd, 0.45), look: Math.PI, nod: -0.05,
+    hands: [hand, F.at(0.24, 0.8 + b, 0.13)],
+    feet: [F.at(-0.2, 0.085, -0.13), F.at(0.27, 0.085, 0.13)], footYaw: [Math.PI + 0.25, Math.PI - 0.2],
+    kneePole: F.fwd, elbowPole: [V(0.5, 0.2, 0.5), F.fwd.clone().multiplyScalar(-1).setY(-0.3)],
+  });
+  const dir = toe.sub(hand);
+  fig.setBat(hand.x, hand.y, hand.z, dir, V(-1, 0.4, 0));
+}
+
 export function runningBatter(fig, x, z, yaw, phase, amt) {
   const p = runPose(x, z, yaw, phase, amt);
   fig.pose(p);

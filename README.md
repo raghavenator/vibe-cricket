@@ -12,7 +12,7 @@ The bat points out from the batter's shoulder towards your pointer, so sweep it 
 - **Meet it under your eyes** for a flat, hard drive.
 - **Reach out in front** to hit it in the air.
 
-Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You bat for both teams: set a total with Blue, then chase it with Coral, five wickets each. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
+Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You bat for both teams: set a total with Blue, then chase it with Coral, five overs and five wickets each, with a full scorecard for both innings. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
 
 Keys: `P` or `Esc` to pause, `M` to mute.
 

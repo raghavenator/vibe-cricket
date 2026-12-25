@@ -15,6 +15,13 @@ export const BALL_R = 0.065; // real ball is 0.036, doubled-ish so you can see i
 export const BAT = { sweet: 0.56, toe: 0.84, half: 0.035 };
 export const RELEASE = { x: 18.75, y: 2.05, z: 0.55 };
 export const WICKETS = 5;
+export const OVERS = 5;
+// Six a side, in batting order. Index 1 keeps wicket; 3, 4 and 5 bowl.
+export const SQUADS = [
+  ['A Vale', 'T Hollis', 'D Marlow', 'K Osei', 'S Rourke', 'O Finch'],
+  ['Z Brook', 'I Dale', 'L Castell', 'J Thorne', 'N Quill', 'M Adair'],
+];
+const KEEPER = 1, BOWLS = { fast: 3, spin: 4, medium: 5 };
 
 const G = 9.81;
 const DRAG = 0.0078;
@@ -42,7 +49,7 @@ export const BOWLERS = {
   fast: { label: 'Fast', kph: [130, 147], run: 6.4, runTime: 2.5, scale: 0.56, keeper: -12 },
   spin: { label: 'Spin', kph: [78, 92], run: 2.6, runTime: 1.7, scale: 0.74, keeper: -1.7 },
 };
-const ROTATION = ['medium', 'spin', 'fast'];
+const ROTATION = ['medium', 'spin', 'fast', 'medium', 'fast'];
 
 const FIELDS = [
   [[38, 13], [42, -13], [59, -4], [-28, 10]],
@@ -113,8 +120,8 @@ export class Match {
 
   closeInnings() {
     this.phase = 'over';
-    const { runs, balls, wickets, fours, sixes, longest } = this;
-    this.scores.push({ runs, balls, wickets, fours, sixes, longest });
+    const { runs, balls, wickets, fours, sixes, longest, card } = this;
+    this.scores.push({ runs, balls, wickets, fours, sixes, longest, card });
     if (this.team === 0) { this.emit('break'); return; }
     const margin = this.target - 1 - runs;
     this.result = this.won ? { winner: 1, by: WICKETS - wickets, unit: 'wicket' }
@@ -127,6 +134,10 @@ export class Match {
     this.fours = 0; this.sixes = 0; this.longest = 0;
     this.overLog = [];
     this.history = [];
+    const blank = (name) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, in: false });
+    this.card = { batters: SQUADS[this.team].map(blank), bowlers: [], falls: [] };
+    this.striker = 0; this.partner = 1;
+    this.card.batters[0].in = this.card.batters[1].in = true;
     this.acc = 0; this.time = 0;
     this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, cool: 0 };
     this.solveBat(0);
@@ -153,11 +164,14 @@ export class Match {
     const f = FIELDS[this.over % FIELDS.length];
     this.phase = 'runup';
     this.bowlT = -this.type.runTime - 0.5;
+    const names = SQUADS[1 - this.team], who = BOWLS[this.kind];
+    const rest = names.filter((_, i) => i !== who && i !== KEEPER);
+    this.bowler = names[who];
     this.fielders = [
       { role: 'bowler', x: 0, z: 0.75, react: 0.42, speed: 5.5 },
       { role: 'keeper', x: this.type.keeper, z: 0, react: 0.22, speed: 6 },
       ...f.map(([x, z]) => ({ role: 'field', x, z, react: 0.5, speed: 5.7 })),
-    ].map((o) => ({ ...o, heading: Math.atan2(-o.z, -o.x), v: 0, state: 'idle', t: 0, cool: 0, last: Infinity, target: null }));
+    ].map((o, i) => ({ ...o, name: [names[who], names[KEEPER], ...rest][i], heading: Math.atan2(-o.z, -o.x), v: 0, state: 'idle', t: 0, cool: 0, last: Infinity, target: null }));
     this.fielders[1].heading = 0;
     this.moveBowler();
     this.runner = { active: false, p: 0, done: 0 };
@@ -404,6 +418,27 @@ export class Match {
 
   // --- results -----------------------------------------------------------------
 
+  /** Book the ball against the striker and bowler, then work out who faces next. */
+  record(symbol) {
+    const c = this.card, bat = c.batters[this.striker], runs = symbol === 'W' ? 0 : symbol;
+    let bowl = c.bowlers.find((b) => b.name === this.bowler);
+    if (!bowl) c.bowlers.push((bowl = { name: this.bowler, kind: this.type.label, balls: 0, runs: 0, wickets: 0 }));
+    bat.balls++; bowl.balls++;
+    bat.runs += runs; bowl.runs += runs;
+    if (symbol === 4) bat.fours++;
+    if (symbol === 6) bat.sixes++;
+    if (symbol === 'W') {
+      bowl.wickets++;
+      bat.out = this.howOut;
+      c.falls.push({ wicket: this.wickets, runs: this.runs, name: bat.name, balls: this.balls });
+      const next = this.wickets + 1;
+      if (next < c.batters.length && this.balls < OVERS * 6) { this.striker = next; c.batters[next].in = true; }
+    } else if (runs % 2) this.changeEnds();
+    if (this.balls % 6 === 0) this.changeEnds();
+  }
+
+  changeEnds() { [this.striker, this.partner] = [this.partner, this.striker]; }
+
   finish(symbol, wait) {
     this.phase = 'dead';
     this.deadT = wait;
@@ -413,11 +448,14 @@ export class Match {
     if (symbol === 'W') this.wickets++;
     else this.runs += symbol;
     this.last = symbol;
+    this.record(symbol);
     this.emit('dead', { symbol });
   }
 
   out(how, extra = {}) {
     this.runner.active = false;
+    const f = extra.by && this.ball.held;
+    this.howOut = !f ? `b ${this.bowler}` : extra.by === 'bowler' ? `c & b ${this.bowler}` : `c ${f.name} b ${this.bowler}`;
     this.emit('out', { how, ...extra });
     this.finish('W', 2.6);
   }
@@ -447,7 +485,7 @@ export class Match {
       if (!b.held && !b.stuck) this.looseBall(dt);
       this.deadT -= dt;
       if (this.deadT <= 0) {
-        if (this.wickets >= WICKETS || this.won) this.closeInnings(); else this.nextBall();
+        if (this.wickets >= WICKETS || this.won || this.balls >= OVERS * 6) this.closeInnings(); else this.nextBall();
       }
     }
     if (this.phase !== 'runup' && this.phase !== 'over') {

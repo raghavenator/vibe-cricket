@@ -41,18 +41,28 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
 #call.show { animation: call var(--hold, 1.6s) cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes call { 0% { opacity: 0; transform: scale(.6); } 12% { opacity: 1; transform: scale(1.06); } 20%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
-.sheet { position: fixed; inset: 0; display: grid; align-items: center; justify-items: end; padding: var(--t) max(6vw, var(--r)) var(--b) var(--l); pointer-events: none; overflow: auto; }
+.sheet { position: fixed; inset: 0; display: grid; grid-template: minmax(0, 100%) / minmax(0, 1fr); align-items: center; justify-items: end; padding: var(--t) max(6vw, var(--r)) var(--b) var(--l); pointer-events: none; overflow: auto; }
 .card { pointer-events: auto; background: var(--board); border-radius: 18px; padding: 30px 34px; width: min(400px, 100%); }
-.card.small { width: auto; text-align: center; } .card.small .go { margin-top: 16px; }
 h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em; } h2 { font-size: 34px; line-height: 1; }
 .how { margin: 12px 0 18px; font-size: 19px; }
 .card ul { list-style: none; padding: 0; margin-bottom: 22px; }
 .card li { padding: 8px 0; border-top: 1px solid rgb(255 243 220 / .16); display: flex; flex-direction: column; } .card li b { font-size: 18px; } .card li span { color: var(--dim); }
 .go { background: var(--coral); color: #2a0f04; font-size: 22px; font-weight: 700; border-radius: 12px; padding: 13px 24px; width: 100%; } .go:hover { background: #ff8354; }
 .foot { margin-top: 14px; color: var(--dim); font-size: 15px; } .turn, .touch { display: none; }
-.stats { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 18px; font-variant-numeric: tabular-nums; }
-.stats th, .stats td { padding: 7px 0; text-align: right; border-top: 1px solid rgb(255 243 220 / .16); font-weight: 500; } .stats th:first-child { text-align: left; color: var(--dim); }
-.stats tr:first-child > * { border-top: 0; } .stats tr:nth-child(2) td { font-size: 34px; font-weight: 700; line-height: 1; }
+.card.wide { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; padding: 24px 28px; } .card.wide > * { flex: none; }
+.card.wide .how { margin: 6px 0 12px; font-size: 17px; } .card.wide .go { margin-top: 14px; }
+.card .scroll { flex: 0 1 auto; min-height: 60px; overflow-y: auto; padding-right: 12px; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #4d6b5f transparent; }
+.scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 17px; }
+.scroll th, .scroll td { padding: 5px 0 5px 10px; text-align: right; font-weight: 500; border-top: 1px solid rgb(255 243 220 / .14); }
+.scroll th:first-child { text-align: left; padding-left: 0; width: 99%; } .scroll small { color: var(--dim); font-size: 14px; margin-left: 8px; }
+.scroll tr:first-child th { border-top: 0; color: var(--dim); font-size: 14px; white-space: nowrap; } .scroll .in th { color: var(--sun); } .scroll .bowl { margin-top: 10px; }
+.total { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--dim); border-bottom: 1px solid var(--dim); font-size: 17px; } .total b { font-size: 26px; line-height: 1; margin-left: auto; }
+.line { font-size: 14px; color: var(--dim); margin-top: 7px; } .line b { color: var(--cream); font-weight: 600; margin-right: 4px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; } h2 + .tabs { margin-top: 12px; }
+.tabs button { flex: 1; padding: 9px; border-radius: 8px; background: #1c3d33; font-size: 16px; } .tabs button[aria-pressed="true"] { background: var(--cream); color: var(--board); font-weight: 700; }
+.pair { position: absolute; left: var(--l); top: calc(var(--t) + 80px); display: flex; flex-direction: column; background: var(--board); border-radius: 8px; padding: 5px 12px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pair span { color: var(--dim); } .pair .on { color: var(--cream); } .pair .on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); margin-right: 6px; vertical-align: 2px; }
+.ended .pair { visibility: hidden; }
 .team { align-self: stretch; margin: -10px 0 -10px -14px; padding: 0 9px; border-radius: 10px 0 0 10px; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; border-radius: 0 10px 10px 0; font-size: 14px; font-weight: 700; background: #2456a6; }
 .team.coral { background: var(--coral); color: #2a0f04; }
 
@@ -64,10 +74,13 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
   .card { padding: 16px 22px; width: min(430px, 60vw); } h1 { font-size: 36px; } .how { margin: 4px 0 8px; font-size: 16px; }
   .card ul { margin-bottom: 10px; } .card li { padding: 4px 0; flex-direction: row; gap: 7px; font-size: 15px; } .card li b { font-size: 15px; }
   .go { padding: 9px; font-size: 18px; } .foot { margin-top: 7px; font-size: 13px; }
-  .stats { margin-bottom: 8px; font-size: 15px; } .stats th, .stats td { padding: 3px 0; } .stats tr:nth-child(2) td { font-size: 24px; } .team { margin: -7px 0 -7px -11px; font-size: 12px; padding: 0 6px; } #speed, #read { font-size: 14px; padding: 4px 10px; }
+  .card.wide { width: min(500px, 66vw); padding: 14px 20px; } .card.wide h2 { font-size: 24px; } .card.wide .how { margin: 2px 0 6px; font-size: 14px; } .card.wide .go { margin-top: 8px; }
+  .scroll table, .total { font-size: 14px; } .scroll small, .line { font-size: 12px; } .scroll th, .scroll td { padding-top: 3px; padding-bottom: 3px; } .total b { font-size: 20px; } .tabs button { padding: 5px; font-size: 14px; }
+  .pair { top: calc(var(--t) + 62px); font-size: 12px; padding: 3px 9px; } .team { margin: -7px 0 -7px -11px; font-size: 12px; padding: 0 6px; } #speed, #read { font-size: 14px; padding: 4px 10px; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
-  .over { top: calc(var(--t) + 84px); left: var(--l); transform: none; align-items: flex-start; }
+  .pair { top: calc(var(--t) + 76px); font-size: 14px; } .card.wide { padding: 18px; } .card.wide h2 { font-size: 28px; }
+  .over { top: calc(var(--t) + 132px); left: var(--l); transform: none; align-items: flex-start; }
   .score { font-size: 38px; } .board { gap: 12px; } .board dl { font-size: 13px; }
   .buttons { flex-direction: column; } #map { width: 96px; height: 96px; }
   .sheet { justify-items: center; align-items: end; padding: 16px; } .card { padding: 24px; } h1 { font-size: 46px; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, WICKETS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
+import { Match, WICKETS, OVERS, SQUADS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
 import { Bot, innings, seeded } from './bot.js';
 
 const run = (m, until, max = 1e5) => { let i = 0; while (!until() && i++ < max) m.update(1 / 60); assert.ok(until(), 'timed out in ' + m.phase); };
@@ -14,7 +14,7 @@ test('every innings ends, and the score adds up ball by ball', () => {
   for (let s = 1; s <= 12; s++) {
     const rng = seeded(s), m = new Match(rng);
     innings(m, new Bot(m, rng, { cx: 1.8, err: 0.05 }), 2000);
-    assert.equal(m.phase, 'over'); assert.equal(m.wickets, WICKETS); assert.equal(m.history.length, m.balls);
+    assert.equal(m.phase, 'over'); assert.ok(m.wickets === WICKETS || m.balls === OVERS * 6); assert.equal(m.history.length, m.balls);
     assert.equal(m.history.reduce((a, b) => a + (b === 'W' ? 0 : b), 0), m.runs);
   }
 });
@@ -93,10 +93,37 @@ test('the second team chases, and the result matches the scores', () => {
     innings(m, bot, 2000);
     const [a, b] = m.scores, r = m.result;
     if (r.winner === 1) { assert.ok(b.runs > a.runs); assert.equal(r.by, WICKETS - b.wickets); assert.ok(r.by > 0); }
-    else if (r.winner === 0) { assert.equal(r.by, a.runs - b.runs); assert.equal(b.wickets, WICKETS); }
+    else if (r.winner === 0) { assert.equal(r.by, a.runs - b.runs); assert.ok(b.wickets === WICKETS || b.balls === OVERS * 6); }
     else assert.equal(a.runs, b.runs);
     seen.add(r.winner);
     m.reset(); assert.equal(m.target, null); assert.equal(m.team, 0);
   }
   assert.ok(seen.has(0) && seen.has(1));
+});
+
+test('scorecards balance: batters, bowlers, wickets and overs all agree', () => {
+  const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
+  for (let s = 1; s <= 30; s++) {
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: s % 2 ? 1.2 : 1.7, err: 0.04 });
+    innings(m, bot); m.startChase(); innings(m, bot);
+    m.scores.forEach((t, team) => {
+      const { batters, bowlers, falls } = t.card;
+      assert.ok(t.balls <= OVERS * 6);
+      for (const side of [batters, bowlers]) { assert.equal(sum(side, 'runs'), t.runs); assert.equal(sum(side, 'balls'), t.balls); }
+      assert.equal(sum(bowlers, 'wickets'), t.wickets); assert.equal(falls.length, t.wickets);
+      assert.equal(sum(batters, 'fours'), t.fours); assert.equal(sum(batters, 'sixes'), t.sixes);
+      assert.equal(batters.filter((b) => b.out).length, t.wickets);
+      if (t.wickets < WICKETS) assert.equal(batters.filter((b) => b.in && !b.out).length, t.balls === OVERS * 6 && batters.filter((b) => b.in).length === t.wickets + 1 ? 1 : 2);
+      for (const b of batters) if (b.out) assert.match(b.out, /^(b|c & b|c .+ b) /);
+      assert.ok(bowlers.every((b) => SQUADS[1 - team].includes(b.name) && b.balls <= 12));
+    });
+  }
+});
+
+test('strike changes on odd runs and at the end of the over', () => {
+  const m = new Match(seeded(1)), ball = (r) => { m.finish(r, 0); m.nextBall(); };
+  ball(1); assert.equal(m.striker, 1);
+  ball(2); assert.equal(m.striker, 1);
+  ball(4); ball(0); ball(0); ball(0); assert.equal(m.striker, 0);
+  m.howOut = 'b test'; ball('W'); assert.equal(m.striker, 2); assert.equal(m.partner, 1);
 });
