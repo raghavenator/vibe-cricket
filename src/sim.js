@@ -85,7 +85,32 @@ export class Match {
     this.reset();
   }
 
+  /** A new match: team 0 bats first, then team 1 chases. */
   reset() {
+    this.team = 0; this.target = null; this.scores = []; this.result = null;
+    this.startInnings();
+  }
+
+  startChase() {
+    this.team = 1;
+    this.target = this.scores[0].runs + 1;
+    this.startInnings();
+  }
+
+  get won() { return this.target !== null && this.runs >= this.target; }
+
+  closeInnings() {
+    this.phase = 'over';
+    const { runs, balls, wickets, fours, sixes, longest } = this;
+    this.scores.push({ runs, balls, wickets, fours, sixes, longest });
+    if (this.team === 0) { this.emit('break'); return; }
+    const margin = this.target - 1 - runs;
+    this.result = this.won ? { winner: 1, by: WICKETS - wickets, unit: 'wicket' }
+      : margin ? { winner: 0, by: margin, unit: 'run' } : { winner: null };
+    this.emit('gameover');
+  }
+
+  startInnings() {
     this.runs = 0; this.balls = 0; this.wickets = 0;
     this.fours = 0; this.sixes = 0; this.longest = 0;
     this.overLog = [];
@@ -404,7 +429,7 @@ export class Match {
       if (!b.held && !b.stuck) this.looseBall(dt);
       this.deadT -= dt;
       if (this.deadT <= 0) {
-        if (this.wickets >= WICKETS) { this.phase = 'over'; this.emit('gameover'); } else this.nextBall();
+        if (this.wickets >= WICKETS || this.won) this.closeInnings(); else this.nextBall();
       }
     }
     if (this.phase !== 'runup' && this.phase !== 'over') {

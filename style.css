@@ -34,6 +34,8 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
 #speed { right: var(--r); } #read { left: var(--l); }
 #speed.on, #read.on { opacity: 1; }
 
+.ended .corner, .ended .over, .ended #speed, .ended #read { visibility: hidden; }
+
 #call { position: fixed; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; opacity: 0; font-weight: 800; font-size: clamp(54px, 13vmin, 130px); line-height: .95; color: var(--cream); -webkit-text-stroke: .1em var(--board); paint-order: stroke fill; }
 #call small { display: block; font-size: .32em; font-weight: 600; margin-top: .3em; -webkit-text-stroke: .2em var(--board); paint-order: stroke fill; }
 #call.six { color: var(--coral); } #call.four { color: var(--sun); }
@@ -49,8 +51,11 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 .card li { padding: 8px 0; border-top: 1px solid rgb(255 243 220 / .16); display: flex; flex-direction: column; } .card li b { font-size: 18px; } .card li span { color: var(--dim); }
 .go { background: var(--coral); color: #2a0f04; font-size: 22px; font-weight: 700; border-radius: 12px; padding: 13px 24px; width: 100%; } .go:hover { background: #ff8354; }
 .foot { margin-top: 14px; color: var(--dim); font-size: 15px; } .turn, .touch { display: none; }
-.big { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 14px; } .big b { font-size: 92px; line-height: .9; font-variant-numeric: tabular-nums; } .big em { font-style: normal; }
-.stats { margin-bottom: 20px; } .stats div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid rgb(255 243 220 / .16); font-size: 18px; } .stats dt { color: var(--dim); }
+.stats { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.stats th, .stats td { padding: 7px 0; text-align: right; border-top: 1px solid rgb(255 243 220 / .16); font-weight: 500; } .stats th:first-child { text-align: left; color: var(--dim); }
+.stats tr:first-child > * { border-top: 0; } .stats tr:nth-child(2) td { font-size: 34px; font-weight: 700; line-height: 1; }
+.team { align-self: stretch; margin: -10px 0 -10px -14px; padding: 0 9px; border-radius: 10px 0 0 10px; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; border-radius: 0 10px 10px 0; font-size: 14px; font-weight: 700; background: #2456a6; }
+.team.coral { background: var(--coral); color: #2a0f04; }
 
 @media (pointer: coarse) { .touch { display: inline; } .mouse { display: none; } }
 @media (orientation: portrait) and (pointer: coarse) { .turn { display: block; margin-top: 6px; color: var(--sun); font-size: 15px; } }
@@ -60,7 +65,7 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
   .card { padding: 16px 22px; width: min(430px, 60vw); } h1 { font-size: 36px; } .how { margin: 4px 0 8px; font-size: 16px; }
   .card ul { margin-bottom: 10px; } .card li { padding: 4px 0; flex-direction: row; gap: 7px; font-size: 15px; } .card li b { font-size: 15px; }
   .go { padding: 9px; font-size: 18px; } .foot { margin-top: 7px; font-size: 13px; }
-  .big { margin: 4px 0; } .big b { font-size: 56px; } .stats { margin-bottom: 8px; } .stats div { padding: 3px 0; font-size: 15px; } #speed, #read { font-size: 14px; padding: 4px 10px; }
+  .stats { margin-bottom: 8px; font-size: 15px; } .stats th, .stats td { padding: 3px 0; } .stats tr:nth-child(2) td { font-size: 24px; } .team { margin: -7px 0 -7px -11px; font-size: 12px; padding: 0 6px; } #speed, #read { font-size: 14px; padding: 4px 10px; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
   .over { top: calc(var(--t) + 84px); left: var(--l); transform: none; align-items: flex-start; }

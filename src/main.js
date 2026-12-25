@@ -30,6 +30,7 @@ const match = new Match();
 
 const BLUE = { shirt: 0x2456a6, trousers: 0x1c4588, trim: 0xf59a3c, cap: 0x16305f };
 const CORAL = { shirt: 0xf0673a, trousers: 0xd9552b, trim: 0xfff1d6, cap: 0x8f2f1c };
+const TEAMS = [{ name: 'Blue', kit: BLUE, dot: '#8fc0ff' }, { name: 'Coral', kit: CORAL, dot: '#ff9a6e' }];
 const skins = [0x8d5a3b, 0xd9a47c, 0x6b4229, 0xc58a63, 0xe7bb98, 0x9a6545];
 const batter = new Figure(scene, { ...BLUE, skin: 0xa86f4a, helmet: true, pads: true, gloves: 0.066, bat: true });
 const partner = new Figure(scene, { ...BLUE, skin: 0xd9a47c, helmet: true, pads: true, gloves: 0.066, bat: true });
@@ -152,7 +153,9 @@ const CLASS = { 0: 'dot', 4: 'four', 6: 'six', W: 'out' };
 function drawHud() {
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
   $('overs').textContent = `${Math.floor(match.balls / 6)}.${match.balls % 6}`;
-  $('sr').textContent = rate(); $('best').textContent = Math.max(store.best, match.runs);
+  $('sr').textContent = rate(); $('team').textContent = TEAMS[match.team].name; $('team').classList.toggle('coral', match.team === 1);
+  $('bestLabel').textContent = match.target ? 'To win' : 'Best';
+  $('best').textContent = match.target ? Math.max(0, match.target - match.runs) : Math.max(store.best, match.runs);
   $('bowler').textContent = match.type.label;
   $('balls').innerHTML = Array.from({ length: 6 }, (_, i) => {
     const s = match.overLog[i];
@@ -180,9 +183,9 @@ function drawMap() {
   g.fillStyle = '#3d7a3c'; g.strokeStyle = '#fff3dc'; g.lineWidth = 4; g.beginPath(); g.arc(S / 2, S / 2, 106, 0, 7); g.fill(); g.stroke();
   g.fillStyle = '#d2b581'; g.fillRect(X(0), Y(0) - 5, PITCH * k, 10);
   const dot = (x, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
-  for (const f of match.fielders) dot(f.x, f.z, 7, '#ff9a6e');
+  for (const f of match.fielders) dot(f.x, f.z, 7, TEAMS[1 - match.team].dot);
   const r = match.runner, k2 = r.done % 2 ? 1 - r.p : r.p, along = lerp(1.2, PITCH - 1.2, k2);
-  dot(along, 2, 6, '#8fc0ff'); dot(PITCH - along, -2, 6, '#8fc0ff');
+  dot(along, 2, 6, TEAMS[match.team].dot); dot(PITCH - along, -2, 6, TEAMS[match.team].dot);
   if (match.phase !== 'runup') { const b = match.ball; dot(b.x, b.z, 6, '#fff'); dot(b.x, b.z, 4, '#c4231b'); }
 }
 
@@ -221,17 +224,39 @@ const on = {
     sound.groan();
   },
   dead() { drawHud(); },
-  gameover() { finish(); },
+  break() { showCard(); },
+  gameover() { showCard(); },
 };
 
-function finish() {
-  const best = store.best, record = match.runs > best;
-  if (record) store.best = match.runs;
-  $('endTitle').textContent = record ? 'New best score' : 'All out';
-  $('endRuns').textContent = match.runs; $('endBalls').textContent = match.balls;
-  $('endSr').textContent = rate(); $('end4').textContent = match.fours; $('end6').textContent = match.sixes;
-  $('endLong').textContent = match.sixes ? `${Math.round(match.longest)} m` : 'None yet';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** Innings break and full time share one card. */
+function showCard() {
+  const { scores, result } = match, now = scores[scores.length - 1], record = now.runs > store.best;
+  if (record) store.best = now.runs;
+  if (!result) {
+    $('endTitle').textContent = `${TEAMS[0].name} all out for ${now.runs}`;
+    $('endSub').textContent = `${TEAMS[1].name} need ${now.runs + 1} to win. You're batting for them now.`;
+    $('again').textContent = 'Start the chase';
+  } else {
+    $('endTitle').textContent = result.winner === null ? 'Match tied' : `${TEAMS[result.winner].name} win by ${plural(result.by, result.unit)}`;
+    $('endSub').textContent = result.winner === 1 ? 'Chased it down.' : result.winner === 0 ? 'The total was enough.' : 'Nothing between them.';
+    $('again').textContent = 'New match';
+  }
+  if (record) $('endSub').textContent += ' That is your best score yet.';
+  const row = (label, f) => `<tr><th scope="row">${label}</th>${scores.map((s) => `<td>${f(s)}</td>`).join('')}</tr>`;
+  $('endStats').innerHTML = `<tr><th></th>${scores.map((_, i) => `<th scope="col">${TEAMS[i].name}</th>`).join('')}</tr>`
+    + row('Score', (s) => `${s.runs}/${s.wickets}`) + row('Balls', (s) => s.balls)
+    + row('Strike rate', (s) => Math.round((s.runs / s.balls) * 100))
+    + row('Fours', (s) => s.fours) + row('Sixes', (s) => s.sixes)
+    + row('Longest six', (s) => (s.sixes ? `${Math.round(s.longest)} m` : '-'));
+  $('call').className = '';
   setMode('end');
+}
+
+function dressTeams() {
+  const bat = TEAMS[match.team].kit, field = TEAMS[1 - match.team].kit;
+  batter.setKit(bat); partner.setKit(bat);
+  fieldFigs.forEach((f) => f.setKit(field));
 }
 
 let mode = 'start';
@@ -240,11 +265,15 @@ function setMode(m) {
   $('start').hidden = m !== 'start'; $('paused').hidden = m !== 'paused'; $('end').hidden = m !== 'end';
   $('hud').hidden = m === 'start';
   document.body.classList.toggle('playing', m === 'play');
+  document.body.classList.toggle('ended', m === 'end');
 }
 function newInnings() {
   sound.start(); sound.click();
-  match.events.length = 0; match.reset();
+  match.events.length = 0;
+  if (match.phase === 'over' && match.team === 0) match.startChase(); else match.reset();
+  dressTeams();
   setMode('play'); drawHud();
+  if (match.target) call(`${match.target} to win`, `${TEAMS[1].name} batting`, '', 2);
 }
 $('play').onclick = newInnings; $('again').onclick = newInnings;
 const pause = () => { if (mode === 'play') { setMode('paused'); sound.suspend(); } };

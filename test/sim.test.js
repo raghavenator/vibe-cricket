@@ -57,3 +57,22 @@ test('results do not depend on the frame rate', () => {
   const play = (hz) => { const m = new Match(seeded(2)); m.pointer = { x: 1.6, y: 0.5 }; for (let i = 0; i < hz * 40; i++) m.update(1 / hz); return m.history.slice(0, 4).join(); };
   assert.equal(play(60), play(120));
 });
+
+test('the second team chases, and the result matches the scores', () => {
+  const seen = new Set();
+  for (let s = 1; s <= 24; s++) {
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 2, loft: 0.3, err: 0.05 });
+    innings(m, bot, 2000);
+    assert.equal(m.result, null);
+    m.startChase();
+    assert.equal(m.target, m.scores[0].runs + 1); assert.equal(m.runs, 0); assert.equal(m.wickets, 0);
+    innings(m, bot, 2000);
+    const [a, b] = m.scores, r = m.result;
+    if (r.winner === 1) { assert.ok(b.runs > a.runs); assert.equal(r.by, WICKETS - b.wickets); assert.ok(r.by > 0); }
+    else if (r.winner === 0) { assert.equal(r.by, a.runs - b.runs); assert.equal(b.wickets, WICKETS); }
+    else assert.equal(a.runs, b.runs);
+    seen.add(r.winner);
+    m.reset(); assert.equal(m.target, null); assert.equal(m.team, 0);
+  }
+  assert.ok(seen.has(0) && seen.has(1));
+});

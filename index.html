@@ -16,8 +16,9 @@
 
 <div id="hud" hidden>
   <section class="board" aria-label="Score">
+    <span id="team" class="team">Blue</span>
     <div class="score"><b id="score">0</b><i>/</i><b id="wkts">0</b></div>
-    <dl><dt>Overs</dt><dd id="overs">0.0</dd><dt>Strike rate</dt><dd id="sr">0</dd><dt>Best</dt><dd id="best">0</dd></dl>
+    <dl><dt>Overs</dt><dd id="overs">0.0</dd><dt>Strike rate</dt><dd id="sr">0</dd><dt id="bestLabel">Best</dt><dd id="best">0</dd></dl>
   </section>
   <section class="over" aria-label="This over"><span id="bowler"></span><ol id="balls"></ol></section>
   <section class="corner">
@@ -39,7 +40,7 @@
       <li><b>Reach out in front</b><span>to send it into the air</span></li>
     </ul>
     <button id="play" class="go" type="button">Start batting</button>
-    <p class="foot">Five wickets. Clear the rope for six, but the fielders do catch.</p>
+    <p class="foot">You bat for both teams. Set a total with Blue, then chase it with Coral. Five wickets each.</p>
     <p class="turn">Turn your phone sideways for the best view.</p>
   </div>
 </div>
@@ -48,9 +49,9 @@
 
 <div id="end" class="sheet" hidden>
   <div class="card">
-    <h2 id="endTitle">All out</h2>
-    <p class="big"><b id="endRuns">0</b><span>runs off <em id="endBalls">0</em> balls</span></p>
-    <dl class="stats"><div><dt>Strike rate</dt><dd id="endSr"></dd></div><div><dt>Fours</dt><dd id="end4"></dd></div><div><dt>Sixes</dt><dd id="end6"></dd></div><div><dt>Longest six</dt><dd id="endLong"></dd></div></dl>
+    <h2 id="endTitle"></h2>
+    <p id="endSub" class="how"></p>
+    <table class="stats" id="endStats"></table>
     <button id="again" class="go" type="button">Bat again</button>
   </div>
 </div>

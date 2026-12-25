@@ -71,6 +71,7 @@ export class Figure {
     const nose = add(geo.ball, K, this.head); nose.scale.set(0.025, 0.02, 0.016); nose.position.set(0.11, -0.012, 0);
     for (const z of [-0.038, 0.038]) { const e = add(geo.ball, mat(0x17202c, 0.4), this.head); e.scale.setScalar(0.013); e.position.set(0.098, 0.02, z); }
     const C = mat(cap, helmet ? 0.35 : 0.85);
+    this.kit = { shirt: S, trousers: T, trim: TR, cap: C };
     const dome = add(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * (helmet ? 0.56 : 0.47)), C, this.head);
     dome.scale.set(helmet ? 0.142 : 0.119, helmet ? 0.155 : 0.135, helmet ? 0.128 : 0.11); dome.position.y = 0.02;
     if (hat) {
@@ -107,6 +108,15 @@ export class Figure {
       const sh = add(geo.limb(0.018, 0.05), willow, this.bat); sh.position.y = 0.25; sh.scale.set(0.8, 0.09, 1);
       const handle = add(new THREE.CylinderGeometry(0.019, 0.019, 0.36, 10), mat(0x1f2a44, 0.9), this.bat); handle.position.y = 0.06;
     }
+  }
+
+  /** Change team colours. Remembers which part is which the first time. */
+  setKit(kit) {
+    this.group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.role ??= Object.keys(this.kit).find((k) => this.kit[k] === o.material) || 'fixed';
+      if (o.userData.role !== 'fixed') o.material = mat(kit[o.userData.role], o.material.roughness);
+    });
   }
 
   seg(mesh, a, b) {
