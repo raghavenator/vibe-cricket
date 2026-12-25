@@ -212,7 +212,16 @@ function shotRead(h) {
   return `${where}, ${how}`;
 }
 const lastOut = () => match.card.batters.find((b) => b.name === match.card.falls.at(-1).name);
-const knock = (b) => `${b.name} ${b.runs} off ${plural(b.balls, 'ball')}, strike rate ${Math.round((b.runs / b.balls) * 100)}`;
+/** The TV graphic for a finished innings. It waits a moment so the wicket call lands first. */
+function showKnock(b, wait) {
+  const t = teamAt(match.team), el = $('knock'), stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  el.style.setProperty('--team', t.color); el.style.setProperty('--ink', t.ink); el.style.setProperty('--wait', `${wait}s`);
+  el.innerHTML = `<span class="side">${t.name}</span><div class="who"><b>${b.name}</b><span>${b.out}</span></div>
+    <p class="made"><b>${b.runs}</b><span>${plural(b.balls, 'ball')}</span></p>
+    <dl>${stat('Fours', b.fours)}${stat('Sixes', b.sixes)}${stat('Strike rate', Math.round((b.runs / b.balls) * 100))}</dl>`;
+  el.className = ''; void el.offsetWidth; el.className = 'show';
+}
+const hideKnock = () => { $('knock').className = ''; };
 const on = {
   newball() { 
     following = false; trailPts = []; world.stumps.forEach((w) => world.resetWicket(w)); drawHud();
@@ -224,8 +233,8 @@ const on = {
   },
   noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); sound.roar(0.4, 1.2); },
   safe() { sound.catch(); call('Not out', match.noball ? 'No-ball' : 'Free hit', 'small', 1.6); },
-  simball({ who, symbol }) { note('read', symbol === 'W' ? `Out: ${knock(lastOut())}` : `${who}: ${symbol || 'no run'}`, symbol === 'W' ? 2600 : 1400); if (symbol === 'W') sound.groan(); saveLive(); },
-  release(e) { note('speed', `${Math.round(e.kph)} km/h, ${e.name.toLowerCase()}`, 2600); },
+  simball({ who, symbol }) { note('read', `${who}: ${symbol === 'W' ? 'out' : symbol || 'no run'}`, 1400); if (symbol === 'W') showKnock(lastOut(), 0); if (symbol === 'W') sound.groan(); saveLive(); },
+  release(e) { hideKnock(); note('speed', `${Math.round(e.kph)} km/h, ${e.name.toLowerCase()}`, 2600); },
   bounce(e) { sound.bounce(); puff(e.x, e.z); },
   thud(e) { sound.bounce(clamp(e.v / 9, 0.15, 0.8)); },
   bat(e) {
@@ -246,7 +255,8 @@ const on = {
   },
   out({ how, by }) {
     if (how === 'Caught') sound.catch();
-    call(how === 'Caught' && by === 'bowler' ? 'Caught & bowled' : how === 'Caught' && by === 'keeper' ? 'Caught behind' : how, knock(lastOut()), '', 2.6);
+    call(how === 'Caught' && by === 'bowler' ? 'Caught & bowled' : how === 'Caught' && by === 'keeper' ? 'Caught behind' : how, '', '', 1.5);
+    showKnock(lastOut(), 0.9);
     sound.groan();
   },
   dead() { drawHud(); if (!match.sim) saveLive(); },
@@ -322,7 +332,7 @@ function dressTeams() {
 
 let mode = 'start';
 function setMode(m) {
-  mode = m;
+  mode = m; if (m === 'start' || m === 'end') hideKnock();
   $('menu').hidden = m !== 'start'; $('paused').hidden = m !== 'paused'; $('end').hidden = m !== 'end';
   $('hud').hidden = m === 'start';
   document.body.classList.toggle('playing', m === 'play');

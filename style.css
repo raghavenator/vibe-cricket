@@ -69,8 +69,18 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 
 .over li.no { background: #c9b6f2; color: var(--board); } .pair .you i { color: var(--sun); }
 #call.small { font-size: clamp(40px, 8.5vmin, 92px); }
-#skip { position: absolute; left: 50%; bottom: calc(var(--b) + 52px); transform: translateX(-50%); pointer-events: auto; background: var(--cream); color: var(--board); font-size: 20px; font-weight: 700; border-radius: 10px; padding: 12px 24px; }
+#skip { position: absolute; left: 50%; bottom: var(--b); transform: translateX(-50%); pointer-events: auto; background: var(--cream); color: var(--board); font-size: 20px; font-weight: 700; border-radius: 10px; padding: 12px 24px; }
 .ended #skip { visibility: hidden; }
+
+/* A finished innings, like the strap on a TV broadcast. */
+#knock { position: fixed; left: 50%; bottom: calc(var(--b) + 78px); width: max-content; max-width: calc(100vw - var(--l) - var(--r)); visibility: hidden; pointer-events: none; display: flex; align-items: stretch; background: var(--board); border-radius: .5em; overflow: hidden; font-size: clamp(16px, 1.5vw, 28px); line-height: 1.1; box-shadow: 0 .3em 1.2em rgb(0 0 0 / .35); }
+#knock .side { background: var(--team); color: var(--ink); display: grid; place-items: center; padding: 0 1em; font-weight: 700; font-size: 1.15em; }
+#knock .who { padding: .75em 1.6em .75em 1.1em; min-width: 12em; display: flex; flex-direction: column; justify-content: center; gap: .15em; } #knock .who b { font-size: 1.9em; line-height: 1; white-space: nowrap; } #knock .who span { color: var(--dim); }
+#knock .made { background: var(--cream); color: var(--board); display: flex; align-items: baseline; align-content: center; gap: .4em; padding: .3em 1em; } #knock .made b { font-size: 3.4em; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; } #knock .made span { font-size: 1.1em; white-space: nowrap; }
+#knock dl { display: flex; } #knock dl div { padding: 0 1.1em; display: flex; flex-direction: column; justify-content: center; } #knock dl div + div { border-left: 1px solid rgb(255 243 220 / .16); } #knock dt { color: var(--dim); font-size: .9em; white-space: nowrap; } #knock dd { margin: 0; font-size: 1.7em; font-weight: 700; font-variant-numeric: tabular-nums; }
+#knock.show { animation: knock 3.6s var(--wait, 0s) cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes knock { 0% { visibility: visible; transform: translateX(-50%); clip-path: inset(0 100% 0 0); } 12%, 92% { visibility: visible; transform: translateX(-50%); clip-path: inset(0); } 100% { visibility: hidden; transform: translateX(-50%); clip-path: inset(0 0 0 100%); } }
+.ended #knock { display: none; }
 
 /* Menus */
 .card.menu { width: min(600px, 100%); max-height: 100%; display: flex; flex-direction: column; padding: 24px 28px; } .menu > * { flex: none; } .card.menu.home { width: min(430px, 100%); }
@@ -109,9 +119,10 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 @media (max-height: 500px) {
   .card.menu { width: min(520px, 68vw); padding: 12px 18px; } .card.menu.home { width: min(400px, 60vw); } .menu h2 { font-size: 25px; } .menu .how { margin: 2px 0 8px; font-size: 14px; } .mode { padding: 7px 13px; margin-bottom: 5px; } .mode b { font-size: 17px; } .mode span { font-size: 13px; }
   .back { padding: 2px 10px 3px 0; font-size: 15px; } .acts { flex-direction: row; margin-top: 8px; } .acts .go { flex: 1; font-size: 16px; padding: 9px 12px; white-space: nowrap; } .acts .hint { align-self: center; margin: 0; } .plain { font-size: 14px; padding: 6px 8px; } .field { margin-bottom: 9px; } .chip { padding: 7px 11px; font-size: 15px; } .menu input { font-size: 16px; padding: 7px 11px; }
-  .fx { font-size: 15px; padding: 4px 2px; } .stats { gap: 5px; } .stats div { padding: 4px 9px; } .stats dt { font-size: 12px; } .stats dd { font-size: 18px; } #skip { bottom: var(--b); font-size: 16px; padding: 8px 18px; }
+  .fx { font-size: 15px; padding: 4px 2px; } .stats { gap: 5px; } .stats div { padding: 4px 9px; } .stats dt { font-size: 12px; } .stats dd { font-size: 18px; } #skip { font-size: 16px; padding: 8px 18px; } #knock { bottom: calc(var(--b) + 48px); font-size: 14px; } #knock .who { min-width: 10em; padding: .5em 1.2em .5em 1em; } #knock .who b { font-size: 1.6em; } #knock .made b { font-size: 2.6em; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
+  #skip { bottom: calc(var(--b) + 48px); } #knock { bottom: calc(var(--b) + 112px); width: calc(100vw - 32px); flex-wrap: wrap; font-size: 15px; } #knock .side { flex: 0 0 100%; justify-items: start; padding: .25em 1.1em; font-size: 1em; } #knock .who { flex: 1; min-width: 0; padding: .6em 1em; } #knock .who b { font-size: 1.6em; } #knock .made { padding: .2em .8em; } #knock .made b { font-size: 2.7em; } #knock dl { flex: 0 0 100%; border-top: 1px solid rgb(255 243 220 / .16); } #knock dl div { flex: 1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: .35em .9em; } #knock dd { font-size: 1.2em; }
   .card.menu { padding: 18px; } .menu h2 { font-size: 29px; } .wide-t { font-size: 15px !important; } .wide-t th, .wide-t td { padding-left: 7px !important; }
   .pair { top: calc(var(--t) + 76px); font-size: 14px; } .card.wide { padding: 18px; } .card.wide h2 { font-size: 28px; }
   .over { top: calc(var(--t) + 132px); left: var(--l); transform: none; align-items: flex-start; } .chase .over { margin-top: 18px; }
@@ -142,4 +153,4 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
   .card.wide { width: min(720px, 100%); padding: 24px 34px; } .card.wide h2 { font-size: 42px; } .card.wide .how { font-size: 21px; }
   .scroll table { font-size: 20px; } .scroll th, .scroll td { padding-top: 3px; padding-bottom: 3px; } .scroll small, .scroll tr:first-child th { font-size: 16px; } .total { font-size: 21px; } .total b { font-size: 36px; } .line { font-size: 17px; } .tabs button { font-size: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { #call.show { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }
+@media (prefers-reduced-motion: reduce) { #call.show { animation-name: fade; } #knock.show { animation-name: knock-fade; } @keyframes knock-fade { 0%, 100% { visibility: visible; opacity: 0; transform: translateX(-50%); } 10%, 90% { visibility: visible; opacity: 1; transform: translateX(-50%); } } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }
