@@ -12,27 +12,34 @@ export function seeded(seed) {
 }
 
 export class Bot {
-  /** Sweeps the pointer past the batter's feet. cx: where it meets the ball. err: timing noise. power: pointer speed in m/s. */
-  constructor(match, rng, { err = 0.02, power = 22, block = false, cx = 1.6 } = {}) {
+  /**
+   * Rests the pointer behind the batter, then drags it forward level with the ball.
+   * cx: where it means to hit it (further = more in front of the body, so more in the air).
+   * err: timing noise in seconds. power: how fast it drags, in m/s.
+   */
+  constructor(match, rng, { err = 0.02, power = 9, block = false, cx = 1.7 } = {}) {
     Object.assign(this, { match, rng, err, power, block, cx, plan: null });
   }
   tick() {
     const m = this.match;
-    if (m.phase === 'runup') { this.plan = null; m.pointer = this.block ? { x: 1.3, y: 0.3 } : { x: 0.1, y: 0.8 }; return; }
+    if (m.phase === 'runup') { this.plan = null; m.pointer = this.block ? { x: 1.4, y: 0.3 } : { x: 0.5, y: 0.8 }; return; }
     if (m.phase !== 'delivery') return;
     if (!this.plan) {
       const b = { ...m.ball }, d = m.delivery;
       let t = 0, seen = false;
       while (b.x > this.cx) { if (stepBall(b, 1 / 480, seen ? 0.5 : d.ey, seen ? 0.85 : d.fh)) seen = true; t += 1 / 480; }
       const g = () => (this.rng() + this.rng() - 1) * this.err;
-      this.plan = { at: m.time + t + g(), y: 0.35 + g() * 3 };
+      this.y = b.y; this.t = 0; this.last = m.time;
+      this.plan = { at: t / m.timeScale - 0.14 + g(), y: b.y + 0.05 + g() * 3 };
     }
     const p = this.plan;
-    if (this.block) { m.pointer = { x: 1.3, y: 0.3 }; return; }
-    const s = (m.time - p.at) * this.power + 1.1; // lead for the bat's lag
-    m.pointer = s < -this.cx ? { x: 0.1, y: 0.8 } : { x: this.cx + Math.min(s, 1.4), y: p.y + Math.max(0, s) * 0.5 };
+    if (this.block) { m.pointer = { x: 1.4, y: Math.max(0.25, this.y) }; return; }
+    this.t += (m.time - this.last) / m.timeScale; this.last = m.time; // real seconds, at any frame rate
+    const s = clamp((this.t - p.at) * this.power + 1.4, 0.5, 2.3); // the bat trails the pointer by about 0.14 s
+    m.pointer = { x: s, y: p.y };
   }
 }
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function innings(match, bot, maxBalls = 600) {
   const outs = {};

@@ -29,20 +29,40 @@ const H = 1 / 480;
 const RUN_TIME = 2.45;
 const SPEED_CAP = 40;
 
-// Bat angle in degrees (0 points at the bowler, -90 straight down, below -180 is
-// the backlift), how far the hands lead it, and how far they are from the shoulder.
-const SWING = [
-  [-235, 95, 0.3], [-200, 78, 0.42], [-147, 36, 0.46], [-107, 18, 0.42], [-81, 12, 0.43],
-  [-62, 18, 0.48], [-42, 20, 0.54], [0, 4, 0.55], [60, -8, 0.5], [100, -16, 0.42],
+// Where the bat hangs for each pointer position: angles in degrees (0 points at the
+// bowler, -90 straight down, below -150 is the backlift). Side to side runs the bat
+// through its arc; height decides how upright the arc finishes. Mapped by eye from
+// how Foddy's Top Spinner behaves.
+const ARC_X = [-0.45, -0.2, 0, 0.12, 0.25, 0.4, 0.55, 0.8, 1.2, 1.8]; // in front of the batter
+const ARC_Y = [0.1, 0.5, 0.95, 1.4, 1.9];
+const ARC = [
+  [-160, -150, -138, -118, -98, -78, -60, -50, -42, -30],
+  [-180, -165, -142, -122, -100, -68, -50, -38, -28, -18],
+  [-200, -186, -150, -120, -97, -62, -36, -20, -10, -2],
+  [-210, -200, -155, -118, -93, -55, -28, -6, 12, 18],
+  [-215, -200, -155, -112, -88, -42, 0, 34, 40, 38],
 ];
-const SWING_MIN = -235, SWING_MAX = 100;
+// Hands relative to the shoulder for each bat angle: forward, and up (backlift only).
+const HANDS = [[-235, -0.05, -0.12], [-190, 0, -0.32], [-150, 0.1, -0.42], [-110, 0.3, -0.42], [-90, 0.36, 0], [-60, 0.38, 0], [-30, 0.36, 0], [0, 0.4, 0], [60, 0.36, 0]];
+const HANDS_TOP = 0.4, HANDS_LOW = -0.6, REACH = 0.64;
+const SWING_MIN = -235, SWING_MAX = 60;
 // The bat has weight: it winds up and settles like a damped spring, with a top speed.
 // Both are per real second, so the slowed-down delivery does not change the feel.
-const SWING_SPRING = 25, SWING_RATE = 760, POWER_SCALE = 0.67;
+const SWING_SPRING = 25, SWING_RATE = 760, POWER_SCALE = 0.45;
 const DEG = Math.PI / 180;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hyp = Math.hypot;
+const slot = (xs, v) => { // which gap v falls in, and how far across it
+  let i = 1;
+  while (i < xs.length - 1 && v > xs[i]) i++;
+  return [i, clamp((v - xs[i - 1]) / (xs[i] - xs[i - 1]), 0, 1)];
+};
+function arc(x, y) {
+  const [i, u] = slot(ARC_X, x), [j, v] = slot(ARC_Y, y);
+  const row = (k) => ARC[k][i - 1] + (ARC[k][i] - ARC[k][i - 1]) * u;
+  return row(j - 1) + (row(j) - row(j - 1)) * v;
+}
 const ease = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 export const BOWLERS = {
@@ -140,7 +160,7 @@ export class Match {
     this.striker = 0; this.partner = 1;
     this.card.batters[0].in = this.card.batters[1].in = true;
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, rise: 0, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, rise: 0, level: 0.35, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -219,56 +239,44 @@ export class Match {
   // --- bat -----------------------------------------------------------------
 
   /**
-   * The bat points out from the shoulder towards the pointer, so sweeping the
-   * pointer round the batter swings arms and bat as one. Where the hands sit
-   * for each bat angle is the SWING table.
-   *
-   * Bring the pointer in close and it changes: the bat hangs near-vertical with
-   * the blade level with the pointer, so raising it lifts the hands and front
-   * elbow (short balls) and lowering it digs out the full ones.
+   * Moving the pointer side to side swings the bat through its arc. Moving it up
+   * and down sets the height the blade travels at, so a pull shot is the same
+   * sweep as a drive, just played higher. The body goes with it: down and forward
+   * for full balls, tall and back for short ones.
    */
   solveBat(dt) {
     const b = this.bat, p = this.pointer;
-    const lean = clamp((p.x - 1.15) * 0.75, -0.3, 0.9);
-    const crouch = 0.13 * Math.abs(lean) + clamp(0.55 - p.y, 0, 0.5) * 0.12;
+    const high = ease(p.y, 0.85, 1.35);
+    const lean = clamp((p.x - 1.15) * 0.75, -0.3, 0.9) * (1 - 0.7 * high) - 0.1 * high;
+    const crouch = 0.13 * Math.abs(lean) + clamp(0.75 - p.y, 0, 0.7) * 0.26 * ease(p.x, 0.5, 1.2);
     const real = dt / this.timeScale;
     const kb = dt ? 1 - Math.exp(-real / 0.11) : 1;
     b.leanX += (lean - b.leanX) * kb;
     b.crouch += (crouch - b.crouch) * kb;
+    b.rise += (clamp(p.y - 1.15, 0, 0.6) * 0.2 - b.rise) * kb; // up on the toes
     b.shX = 0.98 + b.leanX * 0.8;
-    b.rise += (clamp(p.y - 1.2, 0, 0.7) * 0.14 - b.rise) * kb; // up on the toes
     b.shY = 1.38 - b.crouch + b.rise;
 
-    const dx = p.x - b.shX, dy = p.y - b.shY;
-    const far = hyp(dx, dy);
-    const close = (1 - ease(far, 0.6, 1)) * ease(dx, -0.35, -0.05);
-    let point = Math.atan2(dy, dx) / DEG;
-    if (point > (SWING_MAX + SWING_MIN + 360) / 2) point -= 360; // behind the head counts as backlift
-    point = clamp(point, SWING_MIN, SWING_MAX);
-    const hang = -104 + 55 * dx + 90 * Math.max(0, dy);
-    const want = point + (hang - point) * close;
-    // Hands when close in, relative to the shoulder.
-    const nx = 0.3 + 0.3 * dx, ny = Math.min(dy + 0.47, 0.32 + 0.35 * Math.max(0, dy));
+    const want = arc((p.x - 1.35) / 1.2 + 0.25, p.y);
     if (dt) {
-      const calm = clamp(far / 0.7, 0.35, 1);
-      const w = SWING_SPRING * (calm + (1 - calm) * close);
+      const w = SWING_SPRING;
       b.spin = clamp(b.spin + (w * w * (want - b.angle) - 2 * w * b.spin) * real, -SWING_RATE, SWING_RATE);
-      const kh = 1 - Math.exp(-real / 0.05);
-      b.close += (close - b.close) * kh;
-      b.nx += (nx - b.nx) * kh;
-      b.ny += (ny - b.ny) * kh;
-    } else Object.assign(b, { angle: want, spin: 0, close, nx, ny });
+      b.level += (p.y - b.level) * (1 - Math.exp(-real / 0.05));
+    } else Object.assign(b, { angle: want, spin: 0, level: p.y });
     b.angle = clamp(b.angle + b.spin * real, SWING_MIN, SWING_MAX);
-
-    let i = 1;
-    while (i < SWING.length - 1 && b.angle > SWING[i][0]) i++;
-    const [a0, l0, r0] = SWING[i - 1], [a1, l1, r1] = SWING[i], k = (b.angle - a0) / (a1 - a0);
-    const th = (b.angle + l0 + (l1 - l0) * k) * DEG, reach = r0 + (r1 - r0) * k;
     b.dx = Math.cos(b.angle * DEG);
     b.dy = Math.sin(b.angle * DEG);
-    const ox = reach * Math.cos(th), oy = reach * Math.sin(th);
-    b.hx = b.shX + ox + (b.nx - ox) * b.close;
-    b.hy = b.shY + oy + (b.ny - oy) * b.close;
+
+    const [i, k] = slot(HANDS.map((h) => h[0]), b.angle), [, x0, y0] = HANDS[i - 1], [, x1, y1] = HANDS[i];
+    // Coming through, the middle of the blade travels level with the pointer.
+    const through = ease(b.angle, -150, -100);
+    const back = y0 + (y1 - y0) * k + clamp(b.level - 0.8, -0.4, 0.8) * 0.3;
+    let ox = x0 + (x1 - x0) * k, oy = back + (b.level - b.dy * BAT.sweet - b.shY - back) * through;
+    oy = clamp(oy, HANDS_LOW, HANDS_TOP);
+    const far = hyp(ox, oy);
+    if (far > REACH) { ox *= REACH / far; oy *= REACH / far; }
+    b.hx = b.shX + ox;
+    b.hy = b.shY + oy;
     b.hy += Math.max(0, 0.04 - (b.hy + b.dy * BAT.toe)); // keep the toe out of the turf
   }
 
@@ -293,7 +301,8 @@ export class Match {
     const side = s0 >= 0 ? 1 : -1;
     let nx = -bt.dy * side, ny = bt.dx * side;
     // A touch of help: the face plays a little straighter than it really is.
-    nx += Math.sign(nx) * 0.55;
+    // More so up high, or every pull would go straight up.
+    nx += Math.sign(nx) * (0.55 + 0.8 * ease(b.y, 0.75, 1.2));
     const nl = hyp(nx, ny);
     nx /= nl; ny /= nl;
     const power = this.timeScale / (H * POWER_SCALE); // judged on how fast you really swung

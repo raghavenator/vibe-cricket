@@ -157,10 +157,15 @@ function drawHud() {
   $('sr').textContent = rate(); $('team').textContent = TEAMS[match.team].name; $('team').classList.toggle('coral', match.team === 1);
   $('bestLabel').textContent = match.target ? 'To win' : 'Best';
   $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${OVERS * 6 - match.balls}` : Math.max(store.best, match.runs);
-  $('bowler').textContent = `${match.bowler}, ${match.type.label.toLowerCase()}`;
+  const left = OVERS * 6 - match.balls, runsLeft = match.target - match.runs;
+  $('bar').classList.toggle('chase', !!match.target);
+  $('need').hidden = !match.target || runsLeft <= 0 || left <= 0;
+  $('need').textContent = `Need ${runsLeft} from ${left} ball${left === 1 ? '' : 's'}`;
+  const fig = match.card.bowlers.find((b) => b.name === match.bowler);
+  $('bowler').innerHTML = `<b>${match.bowler}</b> <small>${match.type.label}</small> <em>${fig ? `${fig.wickets}-${fig.runs}` : '0-0'}</em>`;
   $('pair').innerHTML = [match.striker, match.partner].sort((a, b) => a - b).map((i) => {
     const b = match.card.batters[i];
-    return `<span class="${i === match.striker ? 'on' : ''}">${b.name} <b>${b.runs}</b> (${b.balls})</span>`;
+    return `<span class="${i === match.striker ? 'on' : ''}"><i>${b.name}</i> <b>${b.runs}</b> <small>${b.balls}</small></span>`;
   }).join('');
   $('balls').innerHTML = Array.from({ length: 6 }, (_, i) => {
     const s = match.overLog[i];

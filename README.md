@@ -6,12 +6,12 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 ## How to bat
 
-The bat points out from the batter's shoulder towards your pointer, so sweep it round in an arc to swing. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
+Move the pointer from left to right to swing the bat through its arc. How high you do it sets how high the bat travels, and the batter goes down for full balls or stands tall for short ones. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
 
-- **Play it late** and the ball stays on the ground.
-- **Meet it under your eyes** for a flat, hard drive.
-- **Reach out in front** to hit it in the air.
-- **Bring the pointer in close and lift it** to raise your hands for short balls; lower it to dig out yorkers.
+- **Match the height of the ball**: low to drive, chest high to pull.
+- **Hit it late** and the ball stays on the ground.
+- **Hit it out in front** to send it into the air.
+- **Hold the pointer still in front of you** to block; the blade hangs straight down at that height.
 
 Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You bat for both teams: set a total with Blue, then chase it with Coral, five overs and five wickets each, with a full scorecard for both innings. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
 

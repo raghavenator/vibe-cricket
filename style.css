@@ -61,7 +61,8 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 .tabs { display: flex; gap: 6px; margin-bottom: 8px; } h2 + .tabs { margin-top: 12px; }
 .tabs button { flex: 1; padding: 9px; border-radius: 8px; background: #1c3d33; font-size: 16px; } .tabs button[aria-pressed="true"] { background: var(--cream); color: var(--board); font-weight: 700; }
 .pair { position: absolute; left: var(--l); top: calc(var(--t) + 80px); display: flex; flex-direction: column; background: var(--board); border-radius: 8px; padding: 5px 12px; font-size: 15px; font-variant-numeric: tabular-nums; }
-.pair span { color: var(--dim); } .pair .on { color: var(--cream); } .pair .on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); margin-right: 6px; vertical-align: 2px; }
+.pair span { color: var(--dim); display: flex; align-items: baseline; gap: 6px; } .pair i { font-style: normal; margin-right: auto; } .pair small { font-size: .85em; min-width: 1.3em; text-align: right; } .pair .on { color: var(--cream); } .pair .on i::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); margin-right: 6px; vertical-align: 2px; }
+.bar { display: contents; } .need { display: none; } .over em { font-style: normal; font-variant-numeric: tabular-nums; } .over b { font-weight: 600; } .over small { color: var(--dim); font-size: .9em; }
 .ended .pair { visibility: hidden; }
 .team { align-self: stretch; margin: -10px 0 -10px -14px; padding: 0 9px; border-radius: 10px 0 0 10px; display: grid; place-items: center; writing-mode: vertical-rl; rotate: 180deg; border-radius: 0 10px 10px 0; font-size: 14px; font-weight: 700; background: #2456a6; }
 .team.coral { background: var(--coral); color: #2a0f04; }
@@ -84,5 +85,28 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
   .score { font-size: 38px; } .board { gap: 12px; } .board dl { font-size: 13px; }
   .buttons { flex-direction: column; } #map { width: 96px; height: 96px; }
   .sheet { justify-items: center; align-items: end; padding: 16px; } .card { padding: 24px; } h1 { font-size: 46px; }
+}
+/* Desktop: one big broadcast bar, sized in em so it grows with the window. */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .bar { position: absolute; left: var(--l); top: var(--t); display: flex; align-items: stretch; height: 6.3em; font-size: clamp(14px, 1.36vw, 27px); background: var(--board); border-radius: .7em; }
+  .bar > * { position: static; transform: none; background: none; border-radius: 0; padding: 0 1.2em; }
+  .bar > * + * { border-left: 1px solid rgb(255 243 220 / .16); }
+  .board { padding-left: 0; gap: 1.2em; } .team { margin: 0; padding: 0 .55em; font-size: 1.3em; border-radius: 0 .54em .54em 0; }
+  .score { font-size: 4.3em; font-weight: 800; letter-spacing: -.01em; min-width: 2.1em; justify-content: center; }
+  .board dl { grid-auto-flow: column; grid-template: auto auto / auto; gap: 0 1.3em; font-size: 1em; } .board dt { font-size: 1em; } .board dd { font-size: 1.75em; line-height: 1.1; font-weight: 700; text-align: left; white-space: nowrap; }
+  #best, #bestLabel { display: none; }
+  .pair { font-size: 1.3em; justify-content: center; gap: .15em; min-width: 12em; } .pair b { font-size: 1.15em; font-weight: 700; } .pair .on i::before { width: .5em; height: .5em; }
+  .over { justify-content: center; align-items: flex-start; gap: .5em; } .over span { padding: 0; font-size: 1.15em; background: none; display: flex; gap: .4em; align-items: baseline; width: 100%; } .over em { margin-left: auto; font-weight: 700; }
+  .over ol { gap: .35em; } .over li { width: 2.1em; height: 2.1em; font-size: 1em; background: rgb(255 243 220 / .13); } .over li.dot { background: #2c4a40; color: var(--cream); }
+  .bar .need { position: absolute; left: 0; top: calc(100% + .45em); padding: .2em .8em; border: 0; border-radius: .4em; font-size: 1.35em; font-weight: 700; background: var(--sun); color: var(--board); display: block; }
+  .bar .need[hidden] { display: none; }
+  .ended .bar { visibility: hidden; }
+  .buttons button { font-size: 17px; padding: 11px 16px; } #map { width: clamp(130px, 13vw, 230px); height: clamp(130px, 13vw, 230px); }
+  #speed, #read { font-size: clamp(20px, 1.8vw, 30px); padding: 9px 18px; border-radius: 10px; }
+  .card:not(.wide) { width: 460px; } .card li b { font-size: 21px; } .card li span { font-size: 18px; } .how { font-size: 21px; }
+}
+@media (min-width: 1000px) and (min-height: 700px) {
+  .card.wide { width: min(720px, 100%); padding: 24px 34px; } .card.wide h2 { font-size: 42px; } .card.wide .how { font-size: 21px; }
+  .scroll table { font-size: 20px; } .scroll th, .scroll td { padding-top: 3px; padding-bottom: 3px; } .scroll small, .scroll tr:first-child th { font-size: 16px; } .total { font-size: 21px; } .total b { font-size: 36px; } .line { font-size: 17px; } .tabs button { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { #call.show { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }

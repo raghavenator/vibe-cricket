@@ -32,13 +32,13 @@ test('leaving a straight ball gets you bowled', () => {
 
 test('contact further in front goes higher', () => {
   const loft = (cx) => {
-    const rng = seeded(4), m = new Match(rng), bot = new Bot(m, rng, { cx, err: 0, power: 22 }), a = [];
+    const rng = seeded(4), m = new Match(rng), bot = new Bot(m, rng, { cx, err: 0, power: 10 }), a = [];
     while (a.length < 25) { bot.tick(); m.update(m.timeScale / 60); for (const e of m.events.splice(0)) if (e.type === 'bat') a.push(e.loft); if (m.phase === 'over') m.reset(); }
     return a.reduce((x, y) => x + y) / a.length;
   };
   const late = loft(1.0), mid = loft(1.5), front = loft(2.1);
   assert.ok(late < mid && mid < front, `${late} ${mid} ${front}`);
-  assert.ok(late < 0.25 && front > 0.45);
+  assert.ok(late < 0.15 && front > 0.3, `${late} ${front}`);
 });
 
 test('the bat never stretches or goes underground', () => {
@@ -53,15 +53,22 @@ test('the bat never stretches or goes underground', () => {
   }
 });
 
-test('the bat points from the shoulder towards the pointer', () => {
+test('sideways sweeps the bat through its arc at any height', () => {
   const m = new Match(seeded(1));
-  for (const deg of [-200, -150, -90, -45, 0, 45]) {
-    const a = (deg * Math.PI) / 180;
-    for (let i = 0; i < 120; i++) { m.pointer = { x: m.bat.shX + 1.1 * Math.cos(a), y: m.bat.shY + 1.1 * Math.sin(a) }; m.idle(1 / 60); }
-    assert.ok(Math.abs(m.bat.angle - deg) < 3, `${deg}: ${m.bat.angle}`);
+  for (const y of [0.4, 0.9, 1.4]) {
+    const angles = [0.4, 1.0, 1.35, 1.7, 2.1].map((x) => { for (let i = 0; i < 120; i++) { m.pointer = { x, y }; m.idle(1 / 60); } return m.bat.angle; });
+    angles.forEach((a, i) => i && assert.ok(a > angles[i - 1], angles.join()));
+    assert.ok(angles[0] < -150 && Math.abs(angles[2] + 95) < 12 && angles[4] > -55, angles.join());
   }
 });
-
+test('the middle of the blade comes through level with the pointer', () => {
+  const m = new Match(seeded(1));
+  for (const y of [0.4, 0.8, 1.2, 1.5]) {
+    for (let i = 0; i < 120; i++) { m.pointer = { x: 1.8, y }; m.idle(1 / 60); }
+    const blade = m.bat.hy + m.bat.dy * BAT.sweet;
+    assert.ok(Math.abs(blade - y) < 0.14, `${y}: ${blade}`);
+  }
+});
 test('close to the body, raising the pointer lifts the hands and keeps the bat upright', () => {
   const m = new Match(seeded(1)), hands = [];
   for (const y of [0.5, 0.8, 1.1, 1.4, 1.7]) {
@@ -76,7 +83,7 @@ test('close to the body, raising the pointer lifts the hands and keeps the bat u
 test('the bat has weight, and feels the same in the run-up and the delivery', () => {
   const swing = (phase) => {
     const m = new Match(seeded(1));
-    const aim = (deg) => { const a = (deg * Math.PI) / 180; m.pointer = { x: m.bat.shX + 1.1 * Math.cos(a), y: m.bat.shY + 1.1 * Math.sin(a) }; };
+    const aim = (deg) => { m.pointer = { x: deg < -100 ? 0.4 : 2.2, y: 0.8 }; };
     for (let i = 0; i < 200; i++) { aim(-200); m.idle(1 / 60); }
     m.phase = phase;
     let t = 0;
