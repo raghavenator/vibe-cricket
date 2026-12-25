@@ -4,6 +4,7 @@ import { TEAMS } from './teams.js';
 import { db } from './store.js';
 import { record, resultText } from './season.js';
 import { createMenu } from './menu.js';
+import { Comet } from './fx.js';
 import { showScores, perOver, overs } from './card.js';
 import { World } from './world.js';
 import { Sound } from './audio.js';
@@ -53,6 +54,7 @@ const trail = Array.from({ length: TRAIL }, (_, i) => {
   scene.add(m); return m;
 });
 let trailPts = [];
+const comet = new Comet(scene);
 const dust = Array.from({ length: 10 }, () => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe5cc98, transparent: true, depthWrite: false }));
   m.visible = false; scene.add(m); return { m, t: 9, v: V() };
@@ -221,10 +223,25 @@ function showKnock(b, wait) {
     <dl>${stat('Fours', b.fours)}${stat('Sixes', b.sixes)}${stat('Strike rate', Math.round((b.runs / b.balls) * 100))}</dl>`;
   el.className = ''; void el.offsetWidth; el.className = 'show';
 }
+const ROW = ['', '', 'Back-to-back sixes', 'Three sixes in a row', 'Four sixes in a row', 'Five sixes in a row', 'Six sixes in a row'];
+/** The full-width TV graphic for a four or a six. */
+function showBoundary(runs, carry, b) {
+  const el = $('boundary'), row = runs === 6 ? b.streak : 0;
+  el.innerHTML = `<i class="sweep"></i><i class="sweep"></i><div class="lock"><p class="word">${[...(runs === 6 ? 'SIX' : 'FOUR')].map((l, i) => `<span style="--i:${i}">${l}</span>`).join('')}</p>
+    <div class="info">${runs === 6 ? `<p class="far"><b>${Math.round(carry)}</b> metres</p>` : ''}<p class="bat"><b>${b.name}</b> ${b.runs} off ${b.balls}</p></div></div>${row > 1 ? `<p class="row">${ROW[row] || `${row} sixes in a row`}</p>` : ''}`;
+  $('call').className = '';
+  el.className = ''; void el.offsetWidth; el.className = `show ${runs === 6 ? 'six' : 'four'}${row > 1 ? ` hot h${Math.min(row, 4)}` : ''}`;
+  const far = el.querySelector('.far b'), from = performance.now();
+  if (far && !matchMedia('(prefers-reduced-motion: reduce)').matches) (function count(now) { // the distance winds up, like on TV
+    const k = Math.min(1, Math.max(0, (now - from - 250) / 700));
+    far.textContent = Math.round(carry * (1 - (1 - k) ** 3));
+    if (k < 1 && far.isConnected) requestAnimationFrame(count);
+  })(from);
+}
 const hideKnock = () => { $('knock').className = ''; };
 const on = {
   newball() { 
-    following = false; trailPts = []; world.stumps.forEach((w) => world.resetWicket(w)); drawHud();
+    following = false; trailPts = []; comet.stop(); world.stumps.forEach((w) => world.resetWicket(w)); drawHud();
     $('skip').hidden = !match.sim;
     const me = match.card.batters[match.striker];
     if (match.sim) return;
@@ -240,6 +257,8 @@ const on = {
   bat(e) {
     sound.bat(e.speed, e.mid);
     note('read', shotRead(match.hit));
+    const row = match.card.batters[match.striker].streak || 0;
+    if (match.hit.six && row) comet.start(row + 1);
     if (e.speed > 24 && e.mid > 0.6) { cam.shake = 0.6; navigator.vibrate?.(18); }
   },
   stumps(e) { world.smash(world.stumps[0], e.v); sound.stumps(); slow = 0.7; cam.shake = 1; navigator.vibrate?.([30, 40, 60]); },
@@ -249,9 +268,10 @@ const on = {
   fumble() { sound.catch(); },
   crowd() { sound.roar(1, 2.6); world.cheer(1.5); },
   run(e) { call(`+${e.n}`, '', '', 0.8); },
-  boundary({ runs, carry }) {
-    if (runs === 6) { call('Six', `${Math.round(carry)} metres`, 'six', 1.9); sound.roar(1, 3); world.cheer(1.6); }
-    else { call('Four', '', 'four', 1.8); sound.roar(0.7, 2.4); world.cheer(0.9); }
+  boundary({ runs, carry, who }) {
+    showBoundary(runs, carry, match.card.batters.find((b) => b.name === who));
+    if (runs === 6) { sound.roar(1, 3); world.cheer(1.6); }
+    else { sound.roar(0.7, 2.4); world.cheer(0.9); }
   },
   out({ how, by }) {
     if (how === 'Caught') sound.catch();
@@ -332,7 +352,7 @@ function dressTeams() {
 
 let mode = 'start';
 function setMode(m) {
-  mode = m; if (m === 'start' || m === 'end') hideKnock();
+  mode = m; if (m === 'start' || m === 'end') { hideKnock(); $('boundary').className = ''; comet.stop(); }
   $('menu').hidden = m !== 'start'; $('paused').hidden = m !== 'paused'; $('end').hidden = m !== 'end';
   $('hud').hidden = m === 'start';
   document.body.classList.toggle('playing', m === 'play');
@@ -442,7 +462,8 @@ function drawBall(dt) {
   spot.visible = !held && y < 40; spot.position.set(x, 0.02, z); spot.scale.setScalar(small * (1 + Math.min(y, 20) * 0.07)); spot.material.opacity = 0.45 / (1 + y * 0.08);
   if (held || b.stuck) trailPts.length = 0; else trailPts.unshift(ball.position.clone());
   if (trailPts.length > TRAIL + 1) trailPts.length = TRAIL + 1;
-  trail.forEach((m, i) => { const p = trailPts[i + 1]; m.visible = !!p; if (p) { m.position.copy(p); m.scale.setScalar(small * 0.8 * (1 - i / (TRAIL + 3))); } });
+  trail.forEach((m, i) => { const p = trailPts[i + 1]; m.visible = !!p && !comet.on; if (m.visible) { m.position.copy(p); m.scale.setScalar(small * 0.8 * (1 - i / (TRAIL + 3))); } });
+  comet.update(dt, held || b.stuck ? null : ball.position, small, camera);
   for (const d of dust) {
     d.t += dt; d.m.visible = d.t < 0.5;
     if (d.m.visible) { d.v.y -= 3 * dt; d.m.position.addScaledVector(d.v, dt); d.m.scale.setScalar((0.03 + d.t * 0.16) * d.k); d.m.material.opacity = 0.6 * (1 - d.t / 0.5); }

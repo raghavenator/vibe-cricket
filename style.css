@@ -37,7 +37,6 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
 
 #call { position: fixed; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; opacity: 0; font-weight: 800; font-size: clamp(54px, 13vmin, 130px); line-height: .95; color: var(--cream); -webkit-text-stroke: .1em var(--board); paint-order: stroke fill; }
 #call small { display: block; font-size: .32em; font-weight: 600; margin-top: .3em; -webkit-text-stroke: .2em var(--board); paint-order: stroke fill; }
-#call.six { color: var(--coral); } #call.four { color: var(--sun); }
 #call.show { animation: call var(--hold, 1.6s) cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes call { 0% { opacity: 0; transform: scale(.6); } 12% { opacity: 1; transform: scale(1.06); } 20%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
@@ -82,6 +81,22 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 @keyframes knock { 0% { visibility: visible; transform: translateX(-50%); clip-path: inset(0 100% 0 0); } 12%, 92% { visibility: visible; transform: translateX(-50%); clip-path: inset(0); } 100% { visibility: hidden; transform: translateX(-50%); clip-path: inset(0 0 0 100%); } }
 .ended #knock { display: none; }
 
+/* Fours and sixes: colour sweeps across, the word slams in, then the details slide out. */
+#boundary { --a: var(--sun); --b2: #ffb01f; --on: #2b1d00; position: fixed; left: 0; right: 0; top: 23%; height: 7.6em; font-size: clamp(15px, 3.1vmin, 34px); visibility: hidden; pointer-events: none; overflow: hidden; display: grid; place-items: center; }
+#boundary.six { --a: var(--coral); --b2: #d8431b; --on: #fff3dc; } #boundary.h3 { --a: #2f8cff; --b2: #1a3fc0; } #boundary.h4 { --a: #a63be0; --b2: #5a1ca8; }
+#boundary.show { animation: hold 2s both; } @keyframes hold { 0%, 99% { visibility: visible; } 100% { visibility: hidden; } }
+#boundary .sweep { position: absolute; left: -12%; right: -12%; top: 1.5em; height: 3.6em; transform: skewX(-18deg) translateX(-110%); background: repeating-linear-gradient(90deg, var(--a) 0 2.2em, var(--b2) 2.2em 4.4em); }
+#boundary .sweep + .sweep { top: 1.05em; height: .3em; background: var(--board); } .show .sweep { animation: sweep 2s cubic-bezier(.3, .8, .3, 1) both; } .show .sweep + .sweep { animation-delay: .06s; }
+@keyframes sweep { 0% { transform: skewX(-18deg) translateX(-110%); } 16%, 84% { transform: skewX(-18deg) translateX(0); } 100% { transform: skewX(-18deg) translateX(110%); } }
+.lock { grid-area: 1 / 1; position: relative; display: flex; align-items: stretch; transform: skewX(-10deg); } .show .lock { animation: lock 2s both; } @keyframes lock { 0%, 86% { opacity: 1; translate: 0; } 100% { opacity: 0; translate: 40vw; } }
+.word { background: var(--a); color: var(--on); display: flex; padding: 0 .28em; font-size: 4.6em; line-height: 1.12; font-weight: 800; box-shadow: 0 .06em .25em rgb(0 0 0 / .35); z-index: 1; } .word span { display: inline-block; } .show .word { animation: pop .28s .1s cubic-bezier(.2, 1.4, .4, 1) both; } .show .word span { animation: slam .34s calc(.18s + var(--i) * .07s) cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes pop { 0% { transform: scaleX(0); } } @keyframes slam { 0% { opacity: 0; transform: translateY(-.7em) scale(1.7); } }
+.info { background: var(--board); padding: .3em 1.4em; display: flex; flex-direction: column; justify-content: center; white-space: nowrap; line-height: 1.15; } .show .info { animation: open .3s .42s cubic-bezier(.2, .8, .2, 1) both; } @keyframes open { 0% { clip-path: inset(0 100% 0 0); transform: translateX(-1.5em); } 100% { clip-path: inset(0); } }
+.info p { font-size: 1.05em; color: var(--dim); } .info .far { font-size: 1.35em; color: var(--cream); } .info .far b { font-size: 1.75em; font-weight: 800; font-variant-numeric: tabular-nums; } .info .bat b { color: var(--cream); }
+.four .info .bat { font-size: 1.2em; } .four .info .bat b { display: block; font-size: 1.55em; }
+#boundary .row { position: absolute; bottom: 0; background: var(--cream); color: var(--board); font-weight: 700; font-size: 1.15em; padding: .1em 1em; transform: skewX(-10deg); } .show .row { animation: open .3s .7s both, lock 2s both; }
+.ended #boundary { display: none; }
+
 /* Menus */
 .card.menu { width: min(600px, 100%); max-height: 100%; display: flex; flex-direction: column; padding: 24px 28px; } .menu > * { flex: none; } .card.menu.home { width: min(430px, 100%); }
 .menu > .scroll { flex: 0 1 auto; position: relative; } .menu .how { margin: 6px 0 14px; font-size: 18px; } .menu h2 { font-size: 36px; overflow-wrap: anywhere; } .menu ul { margin: 0; }
@@ -119,10 +134,10 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
 @media (max-height: 500px) {
   .card.menu { width: min(520px, 68vw); padding: 12px 18px; } .card.menu.home { width: min(400px, 60vw); } .menu h2 { font-size: 25px; } .menu .how { margin: 2px 0 8px; font-size: 14px; } .mode { padding: 7px 13px; margin-bottom: 5px; } .mode b { font-size: 17px; } .mode span { font-size: 13px; }
   .back { padding: 2px 10px 3px 0; font-size: 15px; } .acts { flex-direction: row; margin-top: 8px; } .acts .go { flex: 1; font-size: 16px; padding: 9px 12px; white-space: nowrap; } .acts .hint { align-self: center; margin: 0; } .plain { font-size: 14px; padding: 6px 8px; } .field { margin-bottom: 9px; } .chip { padding: 7px 11px; font-size: 15px; } .menu input { font-size: 16px; padding: 7px 11px; }
-  .fx { font-size: 15px; padding: 4px 2px; } .stats { gap: 5px; } .stats div { padding: 4px 9px; } .stats dt { font-size: 12px; } .stats dd { font-size: 18px; } #skip { font-size: 16px; padding: 8px 18px; } #knock { bottom: calc(var(--b) + 48px); font-size: 14px; } #knock .who { min-width: 10em; padding: .5em 1.2em .5em 1em; } #knock .who b { font-size: 1.6em; } #knock .made b { font-size: 2.6em; }
+  .fx { font-size: 15px; padding: 4px 2px; } .stats { gap: 5px; } .stats div { padding: 4px 9px; } .stats dt { font-size: 12px; } .stats dd { font-size: 18px; } #skip { font-size: 16px; padding: 8px 18px; } #boundary { top: calc(var(--t) + 108px); } #knock { bottom: calc(var(--b) + 48px); font-size: 14px; } #knock .who { min-width: 10em; padding: .5em 1.2em .5em 1em; } #knock .who b { font-size: 1.6em; } #knock .made b { font-size: 2.6em; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
-  #skip { bottom: calc(var(--b) + 48px); } #knock { bottom: calc(var(--b) + 112px); width: calc(100vw - 32px); flex-wrap: wrap; font-size: 15px; } #knock .side { flex: 0 0 100%; justify-items: start; padding: .25em 1.1em; font-size: 1em; } #knock .who { flex: 1; min-width: 0; padding: .6em 1em; } #knock .who b { font-size: 1.6em; } #knock .made { padding: .2em .8em; } #knock .made b { font-size: 2.7em; } #knock dl { flex: 0 0 100%; border-top: 1px solid rgb(255 243 220 / .16); } #knock dl div { flex: 1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: .35em .9em; } #knock dd { font-size: 1.2em; }
+  #skip { bottom: calc(var(--b) + 48px); } #boundary { top: calc(var(--t) + 215px); } #knock { bottom: calc(var(--b) + 112px); width: calc(100vw - 32px); flex-wrap: wrap; font-size: 15px; } #knock .side { flex: 0 0 100%; justify-items: start; padding: .25em 1.1em; font-size: 1em; } #knock .who { flex: 1; min-width: 0; padding: .6em 1em; } #knock .who b { font-size: 1.6em; } #knock .made { padding: .2em .8em; } #knock .made b { font-size: 2.7em; } #knock dl { flex: 0 0 100%; border-top: 1px solid rgb(255 243 220 / .16); } #knock dl div { flex: 1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: .35em .9em; } #knock dd { font-size: 1.2em; }
   .card.menu { padding: 18px; } .menu h2 { font-size: 29px; } .wide-t { font-size: 15px !important; } .wide-t th, .wide-t td { padding-left: 7px !important; }
   .pair { top: calc(var(--t) + 76px); font-size: 14px; } .card.wide { padding: 18px; } .card.wide h2 { font-size: 28px; }
   .over { top: calc(var(--t) + 132px); left: var(--l); transform: none; align-items: flex-start; } .chase .over { margin-top: 18px; }
@@ -153,4 +168,4 @@ h1 { font-size: 58px; line-height: .92; font-weight: 800; letter-spacing: -.01em
   .card.wide { width: min(720px, 100%); padding: 24px 34px; } .card.wide h2 { font-size: 42px; } .card.wide .how { font-size: 21px; }
   .scroll table { font-size: 20px; } .scroll th, .scroll td { padding-top: 3px; padding-bottom: 3px; } .scroll small, .scroll tr:first-child th { font-size: 16px; } .total { font-size: 21px; } .total b { font-size: 36px; } .line { font-size: 17px; } .tabs button { font-size: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { #call.show { animation-name: fade; } #knock.show { animation-name: knock-fade; } @keyframes knock-fade { 0%, 100% { visibility: visible; opacity: 0; transform: translateX(-50%); } 10%, 90% { visibility: visible; opacity: 1; transform: translateX(-50%); } } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }
+@media (prefers-reduced-motion: reduce) { #call.show { animation-name: fade; } #boundary .sweep, #boundary .lock, #boundary .word, #boundary .word span, #boundary .info, #boundary .row { animation: none !important; } #boundary .sweep { transform: skewX(-18deg); } #knock.show { animation-name: knock-fade; } @keyframes knock-fade { 0%, 100% { visibility: visible; opacity: 0; transform: translateX(-50%); } 10%, 90% { visibility: visible; opacity: 1; transform: translateX(-50%); } } @keyframes fade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } } }

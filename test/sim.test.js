@@ -186,3 +186,21 @@ test('a full toss over the waist is a no-ball: one extra, bowled again, no wicke
   }
   assert.ok(calls > 60, `${calls}`); assert.equal(calls, live);
 });
+
+test('sixes in a row are counted per batter, across changes of strike', () => {
+  const m = new Match(seeded(1)), row = (i) => m.card.batters[i].streak || 0, ball = (r) => { m.noball = false; m.finish(r, 0); m.nextBall(); };
+  ball(6); ball(6); assert.equal(row(0), 2);
+  ball(1); assert.equal(row(0), 0);
+  ball(6); assert.equal(row(1), 1); ball(6); assert.equal(row(1), 2);
+  ball(4); assert.equal(row(1), 0);
+});
+
+test('a hit is only marked as a six when it clears the rope on the full', () => {
+  const rng = seeded(3), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.8, err: 0.05 }); let n = 0;
+  for (let i = 0; i < 4e5 && n < 25; i++) {
+    bot.tick(); m.update(m.timeScale / 60);
+    for (const e of m.events.splice(0)) if (e.type === 'boundary') { assert.equal(m.hit.six, e.runs === 6); assert.ok(e.who); n++; }
+    if (m.phase === 'over') m.reset();
+  }
+  assert.ok(n >= 25);
+});

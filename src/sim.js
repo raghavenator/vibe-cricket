@@ -386,6 +386,7 @@ export class Match {
   carry() {
     const b = { ...this.ball };
     for (let i = 0; i < 1500 && !stepBall(b, 1 / 120); i++);
+    this.hit.six = radius(b.x, b.z) > FIELD.r; // lands over the rope, if nobody gets a hand to it
     return hyp(b.x, b.z);
   }
 
@@ -496,6 +497,7 @@ export class Match {
     bat.runs += runs; bowl.runs += runs + (this.noball ? 1 : 0);
     if (symbol === 4) bat.fours++;
     if (symbol === 6) bat.sixes++;
+    bat.streak = symbol === 6 ? (bat.streak || 0) + 1 : 0; // sixes off balls in a row
     if (symbol === 'W') {
       bowl.wickets++;
       bat.out = this.howOut;
@@ -535,7 +537,7 @@ export class Match {
   boundary(runs) {
     this.runner.active = false;
     if (runs === 6) { this.sixes++; this.longest = Math.max(this.longest, this.hit.carry); } else this.fours++;
-    this.emit('boundary', { runs, carry: this.hit.carry });
+    this.emit('boundary', { runs, carry: this.hit.carry, who: this.card.batters[this.striker].name });
     this.finish(runs, 2);
   }
 
