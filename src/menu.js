@@ -1,14 +1,18 @@
 // Every screen outside a match: home, exhibition, tournaments and careers.
 import { TEAMS } from './teams.js';
 import { KINDS, uid, createTournament, nextFixture, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
+import { crest, colors, duel, icon } from './crest.js';
 import { headRow, td, perOver, overs, showScores } from './card.js';
 
 const $ = (id) => document.getElementById(id);
 const POSITIONS = ['Opener', 'Second opener', 'Number 3', 'Number 4'];
 const btn = (act, label, v = '', cls = '', extra = '') => `<button type="button" data-do="${act}" data-v="${v}" class="${cls}" ${extra}>${label}</button>`;
-const swatch = (t) => `<i class="sw" style="background:${TEAMS[t].color}"></i>`;
-const tag = (t) => `${swatch(t)}${TEAMS[t].name}`;
-const chip = (act, t, on, off = false) => btn(act, tag(t), t, 'chip', `aria-pressed="${on}" ${on ? `style="background:${TEAMS[t].color};color:${TEAMS[t].ink}"` : ''} ${off ? 'disabled' : ''}`);
+const tag = (t) => `${crest(t)}${TEAMS[t].name}`;
+/** A big menu row: a picture, a title and a line under it. */
+const tile = (act, v, pic, title, sub, live = false) => btn(act, `${pic}<span><b>${title}</b><small>${sub}</small></span>`, v, `mode${live ? ' live' : ''}`);
+const mean = (a) => Math.round(50 + (a.reduce((x, y) => x + y, 0) / a.length) * 50);
+const ratings = (t) => [['Batting', mean(TEAMS[t].squad.map((p) => p.bat))], ['Bowling', mean(TEAMS[t].squad.filter((p) => p.kind).map((p) => p.bowl))]];
+const chip = (act, t, on, off = false) => btn(act, tag(t), t, 'chip t', `aria-pressed="${on}" style="${colors(t)}" ${off ? 'disabled' : ''}`);
 const pick = (act, opts, value) => `<div class="opts">${opts.map(([v, label]) => btn(act, label, v, 'chip', `aria-pressed="${String(v) === String(value)}"`)).join('')}</div>`;
 const field = (label, body, hint = '') => `<div class="field"><h3>${label}</h3>${body}${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
 const strip = (s) => s.replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim();
@@ -17,7 +21,7 @@ const high = (b) => (b.innings ? `${b.high}${b.highNo ? '*' : ''}` : '-');
 const line = (s) => `${s.runs}/${s.wickets}`;
 
 /** db: saved games. begin(setup, ctx): start a match. resume(): carry on the saved one. */
-export function createMenu({ db, begin, resume }) {
+export function createMenu({ db, begin, resume, dress }) {
   let screen = 'home', arg = null, tab = 'fixtures', shown = '';
   const ex = { sides: [0, 1], bat: 'both' };
   let tossed = false; // just flipped, so spin the coin
@@ -39,13 +43,13 @@ export function createMenu({ db, begin, resume }) {
       const open = [...db.tournaments].filter((t) => t.champion === null).sort((a, b) => (b.played || 0) - (a.played || 0))[0];
       const l = db.live && db.live.match, names = l?.setup.sides.map((s) => TEAMS[s].name);
       return {
-        title: 'Vibe Cricket', big: true, sub: 'Five overs, five wickets, six teams.',
-        body: `${l ? btn('resume', `<b>Carry on: ${names[0]} v ${names[1]}</b><span>${names[l.team]} ${l.runs}/${l.wickets} after ${overs(l.balls)} overs</span>`, '', 'mode live') : ''}
-          ${open && db.live?.ctx.tid !== open.id ? btn('go', `<b>Continue ${open.name}</b><span>${open.career ? `${open.career.name}'s career. ` : ''}${status(open)}</span>`, `tournament:${open.id}`, `mode${l ? '' : ' live'}`) : ''}
-          ${btn('go', '<b>Exhibition</b><span>One match between any two teams</span>', 'exhibition', 'mode')}
-          ${btn('go', '<b>Tournaments</b><span>Leagues, playoffs and knockout cups</span>', 'tournaments', 'mode')}
-          ${btn('go', '<b>Career</b><span>Be one batter and build a record</span>', 'careers', 'mode')}
-          ${btn('go', '<b>How to bat</b><span>Read this first if you are new</span>', 'help', 'mode')}
+        big: true,
+        body: `${l ? tile('resume', '', icon('play'), `Carry on: ${names[0]} v ${names[1]}`, `${names[l.team]} ${l.runs}/${l.wickets} after ${overs(l.balls)} overs`, true) : ''}
+          ${open && db.live?.ctx.tid !== open.id ? tile('go', `tournament:${open.id}`, icon('play'), `Continue ${open.name}`, `${open.career ? `${open.career.name}'s career. ` : ''}${status(open)}`, !l) : ''}
+          ${tile('go', 'exhibition', icon('versus'), 'Exhibition', 'One match between any two teams')}
+          ${tile('go', 'tournaments', icon('trophy'), 'Tournaments', 'Leagues, playoffs and knockout cups')}
+          ${tile('go', 'careers', icon('star'), 'Career', 'Be one batter and build a record')}
+          ${tile('go', 'help', icon('bat'), 'How to bat', 'Read this first if you are new')}
           <p class="turn">Turn your phone sideways for the best view.</p>${db.ok ? '' : '<p class="hint warn">This browser is not letting the game save, so progress goes when you close the page.</p>'}`,
       };
     },
@@ -60,11 +64,11 @@ export function createMenu({ db, begin, resume }) {
     }),
     exhibition() {
       const [a, b] = ex.sides;
+      const half = (t, i) => `<div style="${colors(t)}"><p class="role">${i ? 'Bats second' : 'Bats first'}</p><div class="spin">${btn('ex-step', '', `${i}:-1`, '', `aria-label="Previous team to bat ${i ? 'second' : 'first'}"`)}${crest(t)}${btn('ex-step', '', `${i}:1`, '', `aria-label="Next team to bat ${i ? 'second' : 'first'}"`)}</div><b>${TEAMS[t].name}</b><dl class="rate">${ratings(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
       return {
-        title: 'Exhibition', back: 'home', sub: 'Five overs a side.',
-        body: field('Bats first', `<div class="opts">${TEAMS.map((_, i) => chip('ex-0', i, a === i)).join('')}</div>`)
-          + field('Bats second', `<div class="opts">${TEAMS.map((_, i) => chip('ex-1', i, b === i)).join('')}</div>`)
-          + field('You bat for', pick('ex-bat', [['both', 'Both teams'], ['0', TEAMS[a].name], ['1', TEAMS[b].name]], ex.bat), ex.bat === 'both' ? '' : 'The other innings is simulated.') + replaces(),
+        title: 'Exhibition', kit: ex.bat === '1' ? b : a, back: 'home', sub: 'Five overs a side.',
+        body: `<div class="duel pick">${half(a, 0)}${half(b, 1)}<i></i></div><div class="mid">${btn('ex-swap', 'Swap batting order', '', 'plain')}</div>`
+          + field('You bat for', pick('ex-bat', [['both', 'Both teams'], ['0', TEAMS[a].name], ['1', TEAMS[b].name]], ex.bat), ex.bat === 'both' ? '' : 'The other innings is simulated, and that is where the ratings count.') + replaces(),
         foot: btn('ex-play', 'Start match', '', 'go'),
       };
     },
@@ -72,7 +76,7 @@ export function createMenu({ db, begin, resume }) {
       const list = db.tournaments.filter((t) => !t.career).reverse();
       return {
         title: 'Tournaments', back: 'home', sub: list.length ? '' : 'Set up a league or a cup, pick who you bat for, and simulate the rest.',
-        body: list.map((t) => btn('go', `<b>${t.name}</b><span>${KINDS[t.kind]}, ${t.teams.length} teams. ${status(t)}</span>`, `tournament:${t.id}`, 'mode')).join(''),
+        body: list.map((t) => tile('go', `tournament:${t.id}`, t.champion === null ? icon('trophy') : crest(t.champion), t.name, `${KINDS[t.kind]}, ${t.teams.length} teams. ${status(t)}`)).join(''),
         foot: btn('new-t', 'New tournament', '', 'go'),
       };
     },
@@ -102,8 +106,10 @@ export function createMenu({ db, begin, resume }) {
       } else foot = t.career ? btn('go', 'Back to career', `career:${t.career.id}`, 'go') : btn('t-again', 'Play it again', '', 'go');
       const body = { fixtures: fixtures, table: standings, batting: batting, bowling: bowling }[tab](t);
       return {
-        title: t.name, exit: true, back: t.career ? `career:${t.career.id}` : 'tournaments',
-        sub: t.champion !== null ? `${tag(t.champion)} are champions.${top ? ` Most runs: ${top.name}, ${top.runs}.` : ''}${tw ? ` Most wickets: ${tw.name}, ${tw.wickets}.` : ''}` : `${KINDS[t.kind]}. ${t.career ? `${t.career.name} plays for ${TEAMS[t.career.team].name}` : t.mine.length ? `You bat for ${t.mine.map((s) => TEAMS[s].name).join(', ')}` : 'All matches simulated'}.`,
+        title: t.name, exit: true, tabbed: true, kit: t.career?.team ?? next?.sides.find((s) => t.mine.includes(s)) ?? t.champion ?? t.mine[0],
+        hero: t.champion !== null ? `<div class="won" style="${colors(t.champion)}">${crest(t.champion)}<p><b>${TEAMS[t.champion].name}</b>Champions</p>${icon('trophy')}</div>` : next ? duel(next.sides) : '',
+        back: t.career ? `career:${t.career.id}` : 'tournaments',
+        sub: t.champion !== null ? `${top ? `Most runs: ${top.name}, ${top.runs}.` : ''}${tw ? ` Most wickets: ${tw.name}, ${tw.wickets}.` : ''}` : `${KINDS[t.kind]}. ${t.career ? `${t.career.name} plays for ${TEAMS[t.career.team].name}` : t.mine.length ? `You bat for ${t.mine.map((s) => TEAMS[s].name).join(', ')}` : 'All matches simulated'}.`,
         tabs: tabs.map(([v, l]) => btn('tab', l, v, '', `aria-pressed="${tab === v}"`)).join(''),
         body: body + (t.career ? '' : `<p class="end">${btn('t-del', 'Delete tournament', t.id, 'plain')}</p>`), foot,
       };
@@ -114,8 +120,8 @@ export function createMenu({ db, begin, resume }) {
       const told = !c ? `${name(me)} call it. Heads or tails?` : won ? `It's ${c.landed}. ${name(me)} win the toss${c.bats === null ? '. What will you do?' : ` and will ${c.bats === me ? 'bat' : 'bowl'} first.`}`
         : `It's ${c.landed}. ${name(other)} win the toss and choose to ${c.bats === other ? 'bat' : 'bowl'} first.`;
       return {
-        title: `${name(me)} v ${name(other)}`, back: `tournament:${tid}`, exit: true, sub: `${t.name}, ${f.stage.toLowerCase()}`,
-        body: `<div class="toss"><div class="coin${c ? ' done' : ''}${tossed ? ' spin' : ''}" aria-hidden="true">${c ? c.landed[0].toUpperCase() : '?'}</div><p role="status" class="${tossed ? 'late' : ''}">${told}</p></div>`,
+        title: 'The toss', kit: me, hero: duel([me, other]), back: `tournament:${tid}`, exit: true, sub: `${t.name}, ${f.stage.toLowerCase()}`,
+        body: `<div class="toss"><div class="coin${c ? ' done' : ''}${tossed ? ' spun' : ''}" aria-hidden="true">${c ? c.landed[0].toUpperCase() : '?'}</div><p role="status" class="${tossed ? 'late' : ''}">${told}</p></div>`,
         foot: !c ? `<div class="pair-b">${btn('flip', 'Heads', 'heads', 'go')}${btn('flip', 'Tails', 'tails', 'go')}</div>`
           : c.bats === null ? `<div class="pair-b">${btn('elect', 'Bat first', me, 'go')}${btn('elect', 'Bowl first', other, 'go')}</div>` : replaces() + btn('t-start', 'Start match', `${fid}/${both}`, 'go'),
       };
@@ -130,17 +136,17 @@ export function createMenu({ db, begin, resume }) {
     },
     card() {
       const [tid, fid] = arg.split('/'), t = db.tournament(tid), f = t.fixtures[fid];
-      return { title: f.text, back: `tournament:${tid}`, sub: `${t.name}, ${f.stage.toLowerCase()}`, body: '', scores: f };
+      return { title: f.text, back: `tournament:${tid}`, sub: `${t.name}, ${f.stage.toLowerCase()}`, hero: duel(f.sides, f.scores.map(line), f.winner), body: '', scores: f };
     },
     careers() {
       return {
         title: 'Career', back: 'home', sub: db.careers.length ? '' : 'Create a batter, join a team and enter tournaments. You only face your own balls. The rest of the match is simulated.',
-        body: [...db.careers].reverse().map((c) => { const r = careerTotals(c, db.careerTournaments(c.id)); return btn('go', `<b>${swatch(c.team)}${c.name}</b><span>${TEAMS[c.team].name}, ${POSITIONS[c.pos].toLowerCase()}. ${r.runs} runs in ${r.innings} innings</span>`, `career:${c.id}`, 'mode'); }).join(''),
+        body: [...db.careers].reverse().map((c) => { const r = careerTotals(c, db.careerTournaments(c.id)); return tile('go', `career:${c.id}`, crest(c.team), c.name, `${TEAMS[c.team].name}, ${POSITIONS[c.pos].toLowerCase()}. ${r.runs} runs in ${r.innings} innings`); }).join(''),
         foot: btn('new-c', 'New batter', '', 'go'),
       };
     },
     batter: () => ({
-      title: 'New batter', back: 'careers', sub: '',
+      title: 'New batter', kit: cf.team, back: 'careers', sub: '',
       body: field('Name', `<input id="name" maxlength="14" autocomplete="off" value="${cf.name}" aria-label="Batter's name">`, cf.error || '')
         + field('Team', `<div class="opts">${TEAMS.map((_, i) => chip('c-team', i, cf.team === i)).join('')}</div>`)
         + field('Batting position', pick('c-pos', POSITIONS.map((p, i) => [i, p]), cf.pos), 'Higher up means more balls to face. It is only five overs.'),
@@ -151,8 +157,8 @@ export function createMenu({ db, begin, resume }) {
       const list = db.careerTournaments(c.id), r = careerTotals(c, list), all = knocks(list).reverse(), open = list.find((t) => t.champion === null);
       const cells = [['Matches', r.matches], ['Runs', r.runs], ['Average', average(r)], ['Strike rate', sr(r)], ['Highest', high(r)], ['50s / 100s', `${r.fifties} / ${r.hundreds}`], ['Fours', r.fours], ['Sixes', r.sixes], ['Titles', list.filter((t) => t.champion === c.team).length]];
       return {
-        title: c.name, back: 'careers', exit: true, sub: `${tag(c.team)}, ${POSITIONS[c.pos].toLowerCase()}`,
-        body: `<dl class="stats">${cells.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+        title: c.name, kit: c.team, back: 'careers', exit: true, sub: `${tag(c.team)}, ${POSITIONS[c.pos].toLowerCase()}`,
+        body: `<dl class="stats" style="${colors(c.team)}">${cells.map(([k, v]) => `<div class="${k === 'Runs' ? 'key' : ''}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`
           + (list.length ? `<table class="click">${headRow('Tournaments', ['Inn', 'Runs', 'Avg', 'SR', 'HS'])}${[...list].reverse().map((t) => { const b = careerTotals(c, [t]); return `<tr><th scope="row">${btn('go', `${t.name}<small>${t.champion === c.team ? 'Champions' : status(t)}</small>`, `tournament:${t.id}`, 'link')}</th>${td(b.innings)}${td(`<b>${b.runs}</b>`)}${td(average(b))}${td(sr(b))}${td(high(b))}</tr>`; }).join('')}</table>` : '')
           + (all.length ? `<table>${headRow('Recent innings', ['R', 'B', '4s', '6s'])}${all.slice(0, 12).map(({ bat, against, won }) => `<tr><th scope="row">v ${TEAMS[against].name}<small>${bat.in ? bat.out || 'not out' : 'did not bat'}, ${won === null ? 'tied' : won ? 'won' : 'lost'}</small></th>${bat.in ? td(`<b>${bat.runs}${bat.out ? '' : '*'}</b>`) + td(bat.balls) + td(bat.fours) + td(bat.sixes) : td('-').repeat(4)}</tr>`).join('')}</table>` : '')
           + `<p class="end">${btn('t-del', 'Delete batter', c.id, 'plain')}</p>`,
@@ -177,8 +183,8 @@ export function createMenu({ db, begin, resume }) {
   const label = (t, f) => { const same = t.fixtures.filter((g) => g.stage === f.stage); return `${f.stage.toLowerCase()}${same.length > 1 ? ` ${same.indexOf(f) + 1}` : ''}`; };
   const standings = (t) => `<table>${headRow('Team', ['P', 'W', 'L', 'T', 'NRR', 'Pts'])}${table(t).map((r, i) => `<tr class="${t.kind === 'playoffs' && i === (t.teams.length > 4 ? 3 : 1) ? 'cut' : ''}"><th scope="row">${tag(r.team)}</th>${td(r.played)}${td(r.won)}${td(r.lost)}${td(r.tied)}${td((r.nrr > 0 ? '+' : '') + r.nrr.toFixed(2))}${td(`<b>${r.points}</b>`)}</tr>`).join('')}</table><p class="line">${t.kind === 'playoffs' ? `The top ${t.teams.length > 4 ? 'four go' : 'two go'} through. ` : ''}Level on points, net run rate decides.</p>`;
   const none = '<p class="hint">Nothing yet. Play or simulate a match first.</p>';
-  const batting = (t) => { const l = battingList(t); return l.length ? `<table class="wide-t">${headRow('Batter', ['Inn', 'Runs', 'Avg', 'SR', '4s', '6s', 'HS'])}${l.map((b) => `<tr class="${b.you ? 'you' : ''}"><th scope="row">${swatch(b.team)}${b.name}</th>${td(b.innings)}${td(`<b>${b.runs}</b>`)}${td(average(b))}${td(sr(b))}${td(b.fours)}${td(b.sixes)}${td(high(b))}</tr>`).join('')}</table>` : none; };
-  const bowling = (t) => { const l = bowlingList(t); return l.length ? `<table class="wide-t">${headRow('Bowler', ['O', 'Runs', 'Wkts', 'Avg', 'Econ', 'Best'])}${l.map((b) => `<tr><th scope="row">${swatch(b.team)}${b.name}</th>${td(overs(b.balls))}${td(b.runs)}${td(`<b>${b.wickets}</b>`)}${td(b.wickets ? (b.runs / b.wickets).toFixed(1) : '-')}${td(perOver(b.runs, b.balls))}${td(b.best.join('/'))}</tr>`).join('')}</table>` : none; };
+  const batting = (t) => { const l = battingList(t); return l.length ? `<table class="wide-t">${headRow('Batter', ['Inn', 'Runs', 'Avg', 'SR', '4s', '6s', 'HS'])}${l.map((b) => `<tr class="${b.you ? 'you' : ''}"><th scope="row">${crest(b.team)}${b.name}</th>${td(b.innings)}${td(`<b>${b.runs}</b>`)}${td(average(b))}${td(sr(b))}${td(b.fours)}${td(b.sixes)}${td(high(b))}</tr>`).join('')}</table>` : none; };
+  const bowling = (t) => { const l = bowlingList(t); return l.length ? `<table class="wide-t">${headRow('Bowler', ['O', 'Runs', 'Wkts', 'Avg', 'Econ', 'Best'])}${l.map((b) => `<tr><th scope="row">${crest(b.team)}${b.name}</th>${td(overs(b.balls))}${td(b.runs)}${td(`<b>${b.wickets}</b>`)}${td(b.wickets ? (b.runs / b.wickets).toFixed(1) : '-')}${td(perOver(b.runs, b.balls))}${td(b.best.join('/'))}</tr>`).join('')}</table>` : none; };
 
   // --- actions ----------------------------------------------------------------------------
   /** The side that calls the toss: yours, or whoever is listed first if you bat for both. */
@@ -194,8 +200,12 @@ export function createMenu({ db, begin, resume }) {
     go(v) { const i = v.indexOf(':'); if (i < 0) go(v); else go(v.slice(0, i), v.slice(i + 1)); },
     resume: () => resume(),
     tab(v) { tab = v; draw(); },
-    'ex-0'(v) { v = +v; if (ex.sides[1] === v) ex.sides[1] = ex.sides[0]; ex.sides[0] = v; draw(); },
-    'ex-1'(v) { v = +v; if (ex.sides[0] === v) ex.sides[0] = ex.sides[1]; ex.sides[1] = v; draw(); },
+    'ex-step'(v) { // the next team along, skipping the one they are playing
+      const [i, d] = v.split(':').map(Number), n = TEAMS.length;
+      do ex.sides[i] = (ex.sides[i] + d + n) % n; while (ex.sides[0] === ex.sides[1]);
+      draw();
+    },
+    'ex-swap'() { ex.sides.reverse(); if (ex.bat !== 'both') ex.bat = ex.bat === '0' ? '1' : '0'; draw(); },
     'ex-bat'(v) { ex.bat = v; draw(); },
     'ex-play'() { begin({ sides: [...ex.sides], you: [0, 1].map((i) => ex.bat === 'both' || +ex.bat === i) }, { kind: 'exhibition' }); },
     'new-t'() { tf = newForm(); go('create'); },
@@ -239,8 +249,9 @@ export function createMenu({ db, begin, resume }) {
     const s = screens[screen](), key = `${screen}:${arg}:${tab}`, same = key === shown, at = root.querySelector('.scroll')?.scrollTop || 0;
     const had = document.activeElement?.dataset?.do && root.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
     shown = key;
-    root.innerHTML = `<div class="card menu${s.big ? ' home' : ''}">
-      ${s.back ? `<div class="top">${btn('go', 'Back', s.back, 'back')}${s.exit ? btn('exit', 'Save and exit to main menu', '', 'back') : ''}</div>` : ''}<h${s.big ? 1 : 2}>${s.title}</h${s.big ? 1 : 2}>${s.sub ? `<p class="how">${s.sub}</p>` : ''}
+    dress(s.kit ?? 0);
+    root.innerHTML = `${s.big ? '<h1 class="logo"><span>Vibe</span><span>Cricket</span></h1>' : ''}<div class="card menu${s.big ? ' home' : ''}${s.tabbed ? ' tabbed' : ''}${same ? '' : ' enter'}">
+      ${s.back ? `<div class="top">${btn('go', 'Back', s.back, 'back')}${s.exit ? btn('exit', 'Save and exit to main menu', '', 'back') : ''}</div>` : ''}${s.title ? `<h2>${s.title}</h2>` : ''}${s.sub ? `<p class="how">${s.sub}</p>` : ''}${s.hero || ''}
       <div class="tabs" ${s.tabs ? '' : 'hidden'}>${s.tabs || ''}</div><div class="scroll" tabindex="-1">${s.body}</div>${s.foot ? `<div class="acts">${s.foot}</div>` : ''}</div>`;
     if (s.scores) showScores(root, s.scores.sides, s.scores.scores, 0);
     const box = root.querySelector('.scroll'), nx = box.querySelector('.next') || (box.querySelector('.fixtures') && !same && [...box.querySelectorAll('.fx')].at(-1));

@@ -1,5 +1,6 @@
 // Scorecard markup, shared by the match and the tournament screens.
 import { TEAMS } from './teams.js';
+import { colors } from './crest.js';
 
 export const perOver = (runs, balls) => (balls > 0 ? ((runs / balls) * 6).toFixed(2) : '0.00');
 export const overs = (balls) => `${Math.floor(balls / 6)}.${balls % 6}`;
@@ -15,7 +16,7 @@ export function scorecard(team, s) {
   const fow = falls.map((f) => `${f.wicket}/${f.runs} (${f.name}, ${overs(f.balls)})`).join(', ');
   return `<table class="bat">${headRow('Batting', ['R', 'B', '4s', '6s', 'SR'])}${bat}</table>
     ${s.extras ? `<p class="line"><b>Extras</b> ${s.extras} (no-balls)</p>` : ''}
-    <p class="total"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}</b><span>${overs(s.balls)} overs, ${perOver(s.runs, s.balls)} an over</span></p>
+    <p class="total" style="${colors(team)}"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}</b><span>${overs(s.balls)} overs, ${perOver(s.runs, s.balls)} an over</span></p>
     ${waiting ? `<p class="line"><b>Yet to bat</b> ${waiting}</p>` : ''}
     ${fow ? `<p class="line"><b>Fall of wickets</b> ${fow}</p>` : ''}
     ${bowl ? `<table class="bowl">${headRow('Bowling', ['O', 'R', 'W', 'Econ'])}${bowl}</table>` : ''}

@@ -4,6 +4,7 @@ import { TEAMS } from './teams.js';
 import { db } from './store.js';
 import { record, resultText } from './season.js';
 import { createMenu } from './menu.js';
+import { crest, colors, duel } from './crest.js';
 import { Comet } from './fx.js';
 import { showScores, perOver, overs } from './card.js';
 import { World } from './world.js';
@@ -142,7 +143,7 @@ let detached = true;
 function overMenu(e) {
   if (mode === 'play') return false;
   const card = document.querySelector('.sheet:not([hidden]) .card');
-  return !!card && e.clientX > card.getBoundingClientRect().left - 50;
+  return !!card && e.clientX > card.getBoundingClientRect().left - 90; // the slab leans out to the left
 }
 function settle(dt) {
   const k = 1 - Math.exp(-dt * 5), p = match.pointer;
@@ -173,7 +174,8 @@ function drawHud() {
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
   $('overs').textContent = `${overs(match.balls)} / ${OVERS}`;
   $('rr').textContent = perOver(match.runs, match.balls); const bat = teamAt(match.team);
-  $('team').textContent = bat.name; $('team').style.background = bat.color; $('team').style.color = bat.ink;
+  const side = match.setup.sides[match.team];
+  $('team').innerHTML = `${crest(side)}${bat.name}`; $('main').style.cssText = colors(side); $('bar').style.setProperty('--strap', bat.color);
   $('bestLabel').textContent = match.target ? 'To win' : 'Best';
   $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${OVERS * 6 - match.balls}` : Math.max(db.best, match.runs);
   const left = OVERS * 6 - match.balls, runsLeft = match.target - match.runs;
@@ -210,8 +212,8 @@ const map = $('map').getContext('2d');
 function drawMap() {
   const g = map, S = 240, k = 106 / FIELD.r, X = (x) => S / 2 + (x - FIELD.cx) * k, Y = (z) => S / 2 + z * k;
   g.clearRect(0, 0, S, S);
-  g.fillStyle = '#10251f'; g.beginPath(); g.arc(S / 2, S / 2, 117, 0, 7); g.fill();
-  g.fillStyle = '#3d7a3c'; g.strokeStyle = '#fff3dc'; g.lineWidth = 4; g.beginPath(); g.arc(S / 2, S / 2, 106, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#0c1638'; g.beginPath(); g.arc(S / 2, S / 2, 117, 0, 7); g.fill();
+  g.fillStyle = '#3d7a3c'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(S / 2, S / 2, 106, 0, 7); g.fill(); g.stroke();
   g.fillStyle = '#d2b581'; g.fillRect(X(0), Y(0) - 5, PITCH * k, 10);
   const dot = (x, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
   for (const f of match.fielders) dot(f.x, f.z, 7, teamAt(1 - match.team).dot);
@@ -233,7 +235,7 @@ const lastOut = () => match.card.batters.find((b) => b.name === match.card.falls
 function showKnock(b, wait) {
   const t = teamAt(match.team), el = $('knock'), stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   el.style.setProperty('--team', t.color); el.style.setProperty('--ink', t.ink); el.style.setProperty('--wait', `${wait}s`);
-  el.innerHTML = `<span class="side">${t.name}</span><div class="who"><b>${b.name}</b><span>${b.out}</span></div>
+  el.innerHTML = `<span class="side">${crest(match.setup.sides[match.team])}${t.name}</span><div class="who"><b>${b.name}</b><span>${b.out}</span></div>
     <p class="made"><b>${b.runs}</b><span>${plural(b.balls, 'ball')}</span></p>
     <dl>${stat('Fours', b.fours)}${stat('Sixes', b.sixes)}${stat('Strike rate', Math.round((b.runs / b.balls) * 100))}</dl>`;
   el.className = ''; void el.offsetWidth; el.className = 'show';
@@ -354,6 +356,7 @@ function showCard() {
   if (mine) $('endSub').textContent += mine.in ? ` ${mine.name} made ${mine.runs}${mine.out ? '' : ' not out'} from ${plural(mine.balls, 'ball')}.` : ` ${mine.name} didn't get to bat.`;
   if (record1) $('endSub').textContent += ' That is your best score yet.';
   $('toMenu').textContent = result && !t ? 'Main menu' : 'Save and exit to main menu';
+  $('endDuel').innerHTML = duel(setup.sides, setup.sides.map((_, i) => (scores[i] ? `${scores[i].runs}/${scores[i].wickets}` : 'To bat')), result ? setup.sides[result.winner] : undefined);
   showScores($('end'), setup.sides, scores);
   $('call').className = '';
   setMode('end');
@@ -373,7 +376,8 @@ function setMode(m) {
   document.body.classList.toggle('playing', m === 'play');
   document.body.classList.toggle('ended', m === 'end');
 }
-const menu = createMenu({ db, begin, resume: resumeSaved });
+const dress = (t) => batter.setKit(TEAMS[t].kit);
+const menu = createMenu({ db, begin, resume: resumeSaved, dress });
 const toMenu = (screen, arg) => { match.events.length = 0; $('call').className = ''; following = false; setMode('start'); menu.go(screen, arg); };
 $('again').onclick = () => {
   if (!match.result) { sound.start(); sound.click(); match.events.length = 0; match.startChase(); playInnings(); }
@@ -386,13 +390,15 @@ $('skip').onclick = () => { match.skip(); $('skip').blur(); };
 const pause = () => { if (mode === 'play') { showScores($('paused'), match.setup.sides, [...match.scores, match]); setMode('paused'); sound.suspend(); } };
 const resume = () => { sound.start(); setMode('play'); };
 $('pause').onclick = pause; $('resume').onclick = resume;
-$('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', sound.muted); };
+$('mute').onclick = () => { sound.mute(!sound.muted); $('mute').title = sound.muted ? 'Sound on (M)' : 'Mute (M)'; $('mute').setAttribute('aria-pressed', sound.muted); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape' || e.key === 'p') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
   if (e.key === 'm') $('mute').click();
 });
+
+window.addEventListener('resize', () => { if (mode === 'paused') renderer.render(scene, camera); }); // resizing wipes the picture
 
 // --- people ---------------------------------------------------------------------------
 const JOINTS = ['pelvis', 'chest', 'head', 'axis'];
