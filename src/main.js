@@ -133,13 +133,28 @@ function setPointer(x, y) {
   const dx = x - 1.3, dy = y - 1.25, d = Math.hypot(dx, dy), k = d > 1.6 ? 1.6 / d : 1;
   match.pointer.x = 1.3 + dx * k; match.pointer.y = 1.25 + dy * k;
 }
+let mode = 'start';
 let finger = null;
+// Outside a match the bat lets go of the mouse at the edge of the menu, and the batter
+// settles back into a stance. Out in the open you can still have a practice swing.
+const REST = { x: 0.9, y: 0.35 };
+let detached = true;
+function overMenu(e) {
+  if (mode === 'play') return false;
+  const card = document.querySelector('.sheet:not([hidden]) .card');
+  return !!card && e.clientX > card.getBoundingClientRect().left - 50;
+}
+function settle(dt) {
+  const k = 1 - Math.exp(-dt * 5), p = match.pointer;
+  p.x += (REST.x - p.x) * k; p.y += (REST.y - p.y) * k;
+}
 window.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'mouse' && !finger) finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  if (e.pointerType !== 'mouse' && !finger && !(detached = overMenu(e))) finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 window.addEventListener('pointermove', (e) => {
   const list = e.getCoalescedEvents?.() || [];
   const last = list.length ? list[list.length - 1] : e;
+  if (e.pointerType === 'mouse' && (detached = overMenu(e))) return;
   if (e.pointerType === 'mouse') { const p = toPlane(last.clientX, last.clientY); if (p) setPointer(p.x, p.y); return; }
   if (!finger || finger.id !== e.pointerId) return;
   // Touch is relative, so your thumb never has to cover the bat.
@@ -350,9 +365,9 @@ function dressTeams() {
   fieldFigs.forEach((f) => f.setKit(field));
 }
 
-let mode = 'start';
 function setMode(m) {
-  mode = m; if (m === 'start' || m === 'end') { hideKnock(); $('boundary').className = ''; comet.stop(); }
+  mode = m; detached = m !== 'play'; finger = null;
+  if (m === 'start' || m === 'end') { hideKnock(); $('boundary').className = ''; comet.stop(); }
   $('menu').hidden = m !== 'start'; $('paused').hidden = m !== 'paused'; $('end').hidden = m !== 'end';
   $('hud').hidden = m === 'start';
   document.body.classList.toggle('playing', m === 'play');
@@ -499,7 +514,7 @@ function tick(dt) {
     match.update(sim);
     for (const e of match.events.splice(0)) on[e.type]?.(e);
     if (match.phase === 'play' && match.playT > 0.12 && (match.hit.speed > 11 || match.playT > 0.9)) following = true;
-  } else match.idle(dt);
+  } else { if (detached) settle(dt); match.idle(dt); }
   moveCamera(dt);
   world.update(dt, sim, camera.position);
   drawPeople(Math.max(sim, 0.001));
