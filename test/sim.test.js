@@ -72,6 +72,14 @@ test('raising the pointer raises the hands, and lowering it takes the bat throug
   const b = settle(m, 1.3, 0);
   assert.ok(b.hy + b.dy * BAT.toe < -0.05, 'toe below ground');
 });
+test('short balls: the bat hangs from high hands and never flips over', () => {
+  for (const y of [1.0, 1.2, 1.4, 1.6]) for (const x of [1.2, 1.4, 1.6, 1.8]) {
+    const m = new Match(seeded(1));
+    settle(m, 1.3, 0.6, 60);
+    for (let i = 0; i < 90; i++) { m.pointer = { x, y }; m.idle(1 / 60); assert.ok(m.bat.angle < 0 && m.bat.angle > -150, `${x},${y}: ${m.bat.angle}`); }
+    assert.ok(m.bat.hy > m.bat.by + 0.3, 'hands above the blade');
+  }
+});
 test('the bat has weight, and feels the same in the run-up and the delivery', () => {
   const swing = (phase) => {
     const m = new Match(seeded(1));

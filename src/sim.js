@@ -145,7 +145,7 @@ export class Match {
     this.striker = 0; this.partner = 1;
     this.card.batters[0].in = this.card.batters[1].in = true;
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, angle: -110, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, high: 0, top: SWING_MAX, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -228,6 +228,9 @@ export class Match {
    * to the pointer, the hands follow as far as the arms allow, and the body leans
    * a little after the hands. Inside arm's reach the blade sits on the pointer;
    * beyond it the bat stretches out and points there. The turf does not stop it.
+   *
+   * For a short ball close in, the batter stands tall and gets the hands up above
+   * the blade, and the wrists will not let the bat flip over.
    */
   solveBat(dt) {
     const b = this.bat, p = this.pointer, len = BAT.sweet;
@@ -242,10 +245,13 @@ export class Match {
       if (f > S.max) { fx *= S.max / f; fy *= S.max / f; }
       fx -= S.damp * (b.hvx + (b.bvx - b.hvx) * g);
       fy -= S.damp * (b.hvy + (b.bvy - b.hvy) * g);
+      const high = ease(p.y, 0.8, 1.25) * ease(p.x, 0.85, 1.2) * (1 - ease(p.x, 1.9, 2.5));
+      b.high += (high - b.high) * (1 - Math.exp(-h / 0.05));
+      const holdX = S.holdX * (1 - 0.35 * b.high), holdY = S.holdY + (0.42 - S.holdY) * b.high, hold = S.hold * (1 + 5 * b.high);
       const wh = 1 / S.hands, slowH = Math.exp(-S.stiff * h), slowB = Math.exp(-S.air * h);
       this.placeShoulder();
-      b.hvx = (b.hvx + (fx * (1 - g) * wh + S.hold * (b.shX + S.holdX - b.hx)) * h) * slowH;
-      b.hvy = (b.hvy + (fy * (1 - g) * wh + S.hold * (b.shY + S.holdY - b.hy)) * h) * slowH;
+      b.hvx = (b.hvx + (fx * (1 - g) * wh + hold * (b.shX + holdX - b.hx)) * h) * slowH;
+      b.hvy = (b.hvy + (fy * (1 - g) * wh + hold * (b.shY + holdY - b.hy)) * h) * slowH;
       b.bvx = (b.bvx + fx * g * h) * slowB;
       b.bvy = (b.bvy + (fy * g - S.sag) * h) * slowB;
       const { hx, hy, bx, by } = b;
@@ -260,7 +266,9 @@ export class Match {
       // Wrists only turn so far.
       const turn = Math.atan2(b.by - b.hy, b.bx - b.hx) / DEG - b.angle;
       b.angle += turn - 360 * Math.round(turn / 360);
-      const lim = clamp(b.angle, SWING_MIN, SWING_MAX);
+      const top = SWING_MAX + (-25 - SWING_MAX) * b.high;
+      b.top += clamp(top - b.top, -500 * h, 500 * h);
+      const lim = clamp(b.angle, SWING_MIN, b.top);
       if (lim !== b.angle) { b.angle = lim; b.bx = b.hx + len * Math.cos(lim * DEG); b.by = b.hy + len * Math.sin(lim * DEG); }
       b.hvx = (b.hx - hx) / h; b.hvy = (b.hy - hy) / h; b.bvx = (b.bx - bx) / h; b.bvy = (b.by - by) / h;
     } else this.placeShoulder();
@@ -271,7 +279,7 @@ export class Match {
   placeShoulder() {
     const b = this.bat;
     b.shX = 1.08 + 0.22 * (b.hx - 1.2);
-    b.shY = 1.27 + 0.1 * (b.hy - 0.9);
+    b.shY = 1.27 + 0.1 * (b.hy - 0.9) + 0.12 * b.high;
     b.leanX = (b.shX - 0.98) / 0.8;
     b.crouch = 1.38 - b.shY;
   }
