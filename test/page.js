@@ -2,7 +2,7 @@
 import { Bot, seeded } from './bot.js';
 const g = window.game, m = g.match;
 export function setup(opts = {}, seed = 3) {
-  (document.getElementById('start').hidden ? document.getElementById('again') : document.getElementById('play')).click();
+  if (g.mode === 'end' && !m.result) document.getElementById('again').click(); else g.begin(opts.setup || { sides: [0, 1], you: [true, true] }, { kind: 'exhibition' });
   g.freeze();
   window.bot = new Bot(m, seeded(seed), { cx: 1.5, err: 0.01, power: 22, ...opts });
   window.adv = (cond, max = 3000) => {

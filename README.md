@@ -4,6 +4,16 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 **Play: https://raghavenator.github.io/vibe-cricket/**
 
+## Ways to play
+
+Six teams of six (Blue, Coral, Gold, Purple, Teal, Black), five overs and five wickets a side.
+
+- **Exhibition**: any two teams. Bat for both, or for one and let the other be simulated.
+- **Tournaments**: a league, a league with playoffs, or a knockout cup for three to six teams. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept.
+- **Career**: create one batter and enter tournaments with a team. You only face your own balls, and once you are out the innings is simulated. Stats are kept per tournament and overall.
+
+Progress, including a match you leave halfway, is saved in your browser.
+
 ## How to bat
 
 Your pointer drags the bat by its blade, and the bat has real weight, so it lags, swings and follows through. In close, the blade follows the pointer. Further out, the arms stretch and the bat points at it. Start the swing a little early. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
@@ -13,7 +23,7 @@ Your pointer drags the bat by its blade, and the bat has real weight, so it lags
 - **Hit it out in front** to send it into the air.
 - **Hold the pointer still in front of you** to block; the blade hangs straight down at that height.
 
-Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You bat for both teams: set a total with Blue, then chase it with Coral, five overs and five wickets each, with a full scorecard for both innings. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
+Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
 
 Keys: `P` or `Esc` to pause, `M` to mute.
 
@@ -25,6 +35,7 @@ Keys: `P` or `Esc` to pause, `M` to mute.
 | Boundary from the striker | about 60 to 80 m | 65 m straight, 45 m behind |
 | Bowling speeds | 78 to 147 km/h | the same, with time slowed during the delivery |
 | Ball | 3.6 cm radius | 6.5 cm, so you can see it |
+| Full toss over the waist | no-ball, then a free hit | the same |
 | LBW, run-outs, wides | yes | no |
 
 ## Run it locally
@@ -36,4 +47,4 @@ npm run stamp    # refresh file versions in index.html before committing
 npm run balance  # bots play hundreds of innings and print the scoring mix
 ```
 
-There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `world.js` builds the ground, `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
+There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `world.js` builds the ground, `teams.js` holds the teams, `season.js` runs tournaments and stats, `menu.js` draws the screens outside a match, `store.js` saves, and `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).

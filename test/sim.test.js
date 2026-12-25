@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, WICKETS, OVERS, SQUADS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
+import { Match, WICKETS, OVERS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
+import { TEAMS } from '../src/teams.js';
 import { Bot, innings, seeded } from './bot.js';
 
 const run = (m, until, max = 1e5) => { let i = 0; while (!until() && i++ < max) m.update(1 / 60); assert.ok(until(), 'timed out in ' + m.phase); };
@@ -14,8 +15,8 @@ test('every innings ends, and the score adds up ball by ball', () => {
   for (let s = 1; s <= 12; s++) {
     const rng = seeded(s), m = new Match(rng);
     innings(m, new Bot(m, rng, { cx: 1.8, err: 0.05 }), 2000);
-    assert.equal(m.phase, 'over'); assert.ok(m.wickets === WICKETS || m.balls === OVERS * 6); assert.equal(m.history.length, m.balls);
-    assert.equal(m.history.reduce((a, b) => a + (b === 'W' ? 0 : b), 0), m.runs);
+    assert.equal(m.phase, 'over'); assert.ok(m.wickets === WICKETS || m.balls === OVERS * 6); assert.equal(m.history.length, m.balls + m.extras);
+    assert.equal(m.history.reduce((a, b) => a + (b === 'W' ? 0 : typeof b === 'string' ? 1 + +b.slice(1) : b), 0), m.runs);
   }
 });
 
@@ -126,19 +127,20 @@ test('scorecards balance: batters, bowlers, wickets and overs all agree', () => 
     m.scores.forEach((t, team) => {
       const { batters, bowlers, falls } = t.card;
       assert.ok(t.balls <= OVERS * 6);
-      for (const side of [batters, bowlers]) { assert.equal(sum(side, 'runs'), t.runs); assert.equal(sum(side, 'balls'), t.balls); }
+      assert.equal(sum(batters, 'runs') + t.extras, t.runs); assert.equal(sum(bowlers, 'runs'), t.runs);
+      assert.equal(sum(batters, 'balls'), t.balls + t.extras); assert.equal(sum(bowlers, 'balls'), t.balls);
       assert.equal(sum(bowlers, 'wickets'), t.wickets); assert.equal(falls.length, t.wickets);
       assert.equal(sum(batters, 'fours'), t.fours); assert.equal(sum(batters, 'sixes'), t.sixes);
       assert.equal(batters.filter((b) => b.out).length, t.wickets);
       if (t.wickets < WICKETS) assert.equal(batters.filter((b) => b.in && !b.out).length, t.balls === OVERS * 6 && batters.filter((b) => b.in).length === t.wickets + 1 ? 1 : 2);
       for (const b of batters) if (b.out) assert.match(b.out, /^(b|c & b|c .+ b) /);
-      assert.ok(bowlers.every((b) => SQUADS[1 - team].includes(b.name) && b.balls <= 12));
+      assert.ok(bowlers.every((b) => TEAMS[1 - team].squad.some((q) => q.name === b.name) && b.balls <= 12));
     });
   }
 });
 
 test('strike changes on odd runs and at the end of the over', () => {
-  const m = new Match(seeded(1)), ball = (r) => { m.finish(r, 0); m.nextBall(); };
+  const m = new Match(seeded(1)), ball = (r) => { m.noball = false; m.finish(r, 0); m.nextBall(); };
   ball(1); assert.equal(m.striker, 1);
   ball(2); assert.equal(m.striker, 1);
   ball(4); ball(0); ball(0); ball(0); assert.equal(m.striker, 0);
@@ -161,4 +163,26 @@ test('a misfield with time for a run is a run', () => {
   }
   assert.ok(chances > 30, `${chances} chances`);
   assert.ok(refused <= chances * 0.05, `${refused} of ${chances} refused`);
+});
+
+test('a full toss over the waist is a no-ball: one extra, bowled again, no wicket, then a free hit', () => {
+  let calls = 0, live = 0;
+  for (let s = 1; s <= 25; s++) {
+    const rng = seeded(s), m = new Match(rng), make = m.makeDelivery.bind(m);
+    m.makeDelivery = () => (rng() < 0.3 ? { ...make(), name: 'Full toss', land: -6, speed: 26 } : make());
+    const bot = new Bot(m, rng, { cx: 1.6, err: 0.09 });
+    let was = '', before = {}, n = 0;
+    for (let i = 0; i < 2e5 && m.phase !== 'over'; i++) {
+      if (m.phase === 'delivery' && was !== 'delivery') before = { balls: m.balls, runs: m.runs, wickets: m.wickets, over: m.overLog.length, bowler: m.bowler, no: m.noball, free: m.freeHit };
+      was = m.phase;
+      bot.tick(); m.update(m.timeScale / 60);
+      for (const e of m.events.splice(0)) if (e.type === 'noball') { calls++; n++; }
+      if (m.phase !== 'dead' || was === 'dead') continue;
+      assert.equal(m.balls, before.balls + (before.no ? 0 : 1));
+      if (before.no || before.free) assert.equal(m.wickets, before.wickets);
+      if (before.no) { live++; assert.equal(m.runs, before.runs + 1 + m.last); assert.ok(m.freeHit); m.advance(); if (m.phase !== 'over') { assert.equal(m.bowler, before.bowler); assert.equal(m.overLog.length, before.over + 1); } }
+    }
+    assert.equal(n, m.extras);
+  }
+  assert.ok(calls > 60, `${calls}`); assert.equal(calls, live);
 });

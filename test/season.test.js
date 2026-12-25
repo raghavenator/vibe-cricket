@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Match } from '../src/sim.js';
+import { TEAMS, squadFor } from '../src/teams.js';
+import { createTournament, nextFixture, simulate, record, table, setupFor, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
+import { Bot, seeded } from './bot.js';
+
+const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
+const finish = (t, rng) => { let n = 0; for (let f; (f = nextFixture(t)); n++) { assert.ok(n < 60); simulate(t, f, rng); } return n; };
+
+test('six teams of six, each with a keeper and all three kinds of bowler', () => {
+  assert.equal(TEAMS.length, 6);
+  assert.equal(new Set(TEAMS.flatMap((t) => t.squad.map((p) => p.name))).size, 36);
+  TEAMS.forEach((_, i) => { for (const c of [null, { name: 'Me', pos: 0 }, { name: 'Me', pos: 3 }]) {
+    const s = squadFor(i, c);
+    assert.equal(s.length, 6); assert.equal(s.filter((p) => p.keeper).length, 1);
+    assert.deepEqual(s.map((p) => p.kind).filter(Boolean).sort(), ['fast', 'medium', 'spin']);
+    if (c) assert.ok(s[c.pos].you);
+  } });
+});
+
+test('every size and kind of tournament plays through to a champion', () => {
+  for (const kind of ['league', 'playoffs', 'cup']) for (let n = 3; n <= 6; n++) for (let s = 1; s <= 8; s++) {
+    const rng = seeded(s * 31 + n), t = createTournament({ name: 'T', kind, teams: [0, 1, 2, 3, 4, 5].slice(0, n), rounds: 1 + (s % 2) }, rng);
+    const played = finish(t, rng), league = (n * (n - 1) / 2) * (1 + (s % 2));
+    assert.equal(played, kind === 'cup' ? n - 1 : kind === 'league' ? league : league + (n > 4 ? 3 : 1), `${kind} ${n}`);
+    assert.ok(t.teams.includes(t.champion) && t.teams.includes(t.runnerUp) && t.champion !== t.runnerUp);
+    for (const f of t.fixtures) { assert.ok(f.sides[0] !== f.sides[1]); assert.ok(f.scores); }
+    if (kind === 'cup') { // nobody plays on after losing
+      const lost = new Set();
+      for (const f of t.fixtures) { f.sides.forEach((x) => assert.ok(!lost.has(x))); lost.add(f.sides.find((x) => x !== f.winner)); }
+    } else {
+      const rows = table(t);
+      assert.equal(sum(rows, 'points'), league * 2); assert.equal(sum(rows, 'won'), sum(rows, 'lost'));
+      assert.ok(Math.abs(sum(rows, 'rf') - sum(rows, 'ra')) < 1e-9);
+    }
+  }
+});
+
+test('tournament stats add up to the scorecards', () => {
+  const rng = seeded(5), t = createTournament({ name: 'T', kind: 'playoffs', teams: [0, 1, 2, 3, 4, 5] }, rng);
+  finish(t, rng);
+  const total = sum(t.fixtures.flatMap((f) => f.scores), 'runs'), w = sum(t.fixtures.flatMap((f) => f.scores), 'wickets');
+  assert.equal(sum(battingList(t), 'runs') + sum(t.fixtures.flatMap((f) => f.scores), 'extras'), total); assert.equal(sum(bowlingList(t), 'runs'), total);
+  assert.equal(sum(bowlingList(t), 'wickets'), w); assert.equal(sum(battingList(t), 'outs'), w);
+  assert.ok(battingList(t).every((b) => b.high <= b.runs && b.outs <= b.innings && b.innings <= b.matches));
+});
+
+test('a tied knockout still sends one team through', () => {
+  const t = createTournament({ name: 'T', kind: 'cup', teams: [0, 1, 2, 3] }, seeded(2)), f = nextFixture(t), m = new Match(seeded(2));
+  m.reset({ sides: f.sides, you: [false, false] }); m.skip(); m.startChase(); m.skip();
+  record(t, f, m.scores, { winner: null });
+  assert.ok(f.sides.includes(f.winner)); assert.match(f.text, /^Tied, .+ go through on/);
+});
+
+test('simulated scores are believable', () => {
+  const rng = seeded(11); let runs = 0, w = 0, n = 0, chased = 0;
+  for (let i = 0; i < 600; i++) {
+    const m = new Match(rng); m.reset({ sides: [i % 6, (i + 1 + (i % 5)) % 6], you: [false, false] }); m.skip(); m.startChase(); m.skip();
+    runs += m.scores[0].runs; w += m.scores[0].wickets; n++; if (m.result.winner === 1) chased++;
+  }
+  assert.ok(runs / n > 38 && runs / n < 58, `average ${runs / n}`); assert.ok(w / n > 1.5 && w / n < 3.8, `wickets ${w / n}`);
+  assert.ok(chased / n > 0.35 && chased / n < 0.65, `chased ${chased / n}`);
+});
+
+const play = (m, rng, stop = () => false) => {
+  const bot = new Bot(m, rng, { cx: 1.5, err: 0.08 });
+  for (let i = 0; i < 2e5 && m.phase !== 'over' && !stop(); i++) { bot.tick(); m.update(m.timeScale / 60); }
+};
+
+test('in career mode you only ever face as your own batter, and the innings goes on without you', () => {
+  let after = 0;
+  for (let s = 1; s <= 12; s++) {
+    const rng = seeded(s), t = createTournament({ name: 'T', kind: 'cup', teams: [0, 1, 2, 3], career: { id: 'c', name: 'Me', team: 2, pos: s % 4 } }, rng);
+    let f; while ((f = nextFixture(t)) && !isMine(t, f)) simulate(t, f, rng);
+    if (!f) continue;
+    const m = new Match(rng); m.reset(setupFor(t, f));
+    for (const side of [0, 1]) {
+      if (side) m.startChase();
+      if (!m.plays()) { m.skip(); assert.equal(m.phase, 'over'); continue; }
+      const bot = new Bot(m, rng, { cx: 1.5, err: 0.08 });
+      let outAt = null;
+      for (let i = 0; i < 2e5 && m.phase !== 'over'; i++) {
+        bot.tick(); m.update(m.timeScale / 60);
+        if (['delivery', 'play'].includes(m.phase)) assert.ok(m.card.batters[m.striker].you, 'live ball for somebody else');
+        const me = m.card.batters.find((b) => b.you);
+        if (me.out && outAt === null) outAt = m.balls;
+      }
+      if (outAt !== null && m.scores.at(-1).balls > outAt) after++;
+    }
+    record(t, f, m.scores, m.result, rng);
+    const [k] = knocks([t]), c = careerTotals(t.career, [t]);
+    assert.equal(k.bat.name, 'Me'); assert.equal(c.runs, k.bat.runs); assert.equal(c.matches, 1);
+  }
+  assert.ok(after > 3, `${after} innings carried on`);
+});
+
+test('a match saved after any ball carries on with the same card', () => {
+  for (const at of [1, 6, 13]) {
+    const rng = seeded(at), m = new Match(rng);
+    m.reset({ sides: [4, 5], you: [true, true] });
+    play(m, rng, () => m.phase === 'dead' && m.balls === at);
+    const s = JSON.parse(JSON.stringify(m.save())), n = new Match(rng);
+    n.load(s);
+    assert.equal(n.balls, at); assert.equal(n.runs, m.runs); assert.deepEqual(n.card, m.card); assert.equal(n.striker, m.striker);
+    m.advance(); assert.equal(n.phase, m.phase); assert.equal(n.bowler, m.bowler); assert.deepEqual(n.overLog, m.overLog);
+    play(n, rng); assert.equal(n.scores.length, 1);
+  }
+});

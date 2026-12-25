@@ -315,6 +315,7 @@ export function umpirePose(x, z, signal, t) {
   if (signal === 'W') to = [rest[0], p.F.at(0.22, 1.92, 0.14)];
   if (signal === 6) to = [p.F.at(0.05, 2.02, -0.24), p.F.at(0.05, 2.02, 0.24)];
   if (signal === 4) to = [rest[0], p.F.at(0.42, 1.35, Math.sin(t * 9) * 0.3)];
+  if (signal === 'N') to = [rest[0], p.F.at(0.02, 1.4, 0.72)];
   p.hands = rest.map((r, i) => r.lerp(to[i], k));
   return p;
 }

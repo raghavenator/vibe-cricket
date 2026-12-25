@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "stamp": "node stamp.js",
-    "test": "node --test test/sim.test.js test/stamp.test.js",
+    "test": "node --test test/sim.test.js test/season.test.js test/stamp.test.js",
     "balance": "node test/balance.js"
   }
 }
