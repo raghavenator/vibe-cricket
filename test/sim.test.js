@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Match, WICKETS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
+import { Bot, innings, seeded } from './bot.js';
+
+const run = (m, until, max = 1e5) => { let i = 0; while (!until() && i++ < max) m.update(1 / 60); assert.ok(until(), 'timed out in ' + m.phase); };
+
+test('the ground uses real cricket dimensions', () => {
+  assert.equal(PITCH, 20.12); assert.equal(STUMP_H, 0.711);
+  assert.ok(FIELD.r >= 50 && FIELD.r <= 82);
+});
+
+test('every innings ends, and the score adds up ball by ball', () => {
+  for (let s = 1; s <= 12; s++) {
+    const rng = seeded(s), m = new Match(rng);
+    innings(m, new Bot(m, rng, { cx: 2, loft: 0.3, err: 0.05 }), 2000);
+    assert.equal(m.phase, 'over'); assert.equal(m.wickets, WICKETS); assert.equal(m.history.length, m.balls);
+    assert.equal(m.history.reduce((a, b) => a + (b === 'W' ? 0 : b), 0), m.runs);
+  }
+});
+
+test('leaving a straight ball gets you bowled', () => {
+  let bowled = 0, n = 0;
+  for (let s = 1; s <= 30; s++) {
+    const m = new Match(seeded(s));
+    m.pointer = { x: 0.3, y: 2 };
+    run(m, () => m.phase === 'dead');
+    n++; if (m.bowled) bowled++;
+  }
+  assert.ok(bowled > n * 0.35 && bowled < n, `${bowled}/${n} hit the stumps`);
+});
+
+test('contact further in front goes higher', () => {
+  const loft = (cx) => {
+    const rng = seeded(4), m = new Match(rng), bot = new Bot(m, rng, { cx, loft: 0, err: 0, power: 24 }), a = [];
+    while (a.length < 25) { bot.tick(); m.update(m.timeScale / 60); for (const e of m.events.splice(0)) if (e.type === 'bat') a.push(e.loft); if (m.phase === 'over') m.reset(); }
+    return a.reduce((x, y) => x + y) / a.length;
+  };
+  const late = loft(1.35), mid = loft(1.75), front = loft(2.15);
+  assert.ok(late < mid && mid < front, `${late} ${mid} ${front}`);
+  assert.ok(late < 0 && front > 0.35);
+});
+
+test('the bat never stretches or goes underground', () => {
+  const rng = seeded(9), m = new Match(rng);
+  for (let i = 0; i < 4000; i++) {
+    m.pointer = { x: rng() * 5 - 1, y: rng() * 4 - 0.5 };
+    m.idle(1 / 60);
+    const b = m.bat;
+    assert.ok(Object.values(b.prev).every(Number.isFinite));
+    assert.ok(Math.abs(Math.hypot(b.dx, b.dy) - 1) < 0.35, 'blade length');
+    assert.ok(b.hy + b.dy * BAT.toe > -0.12, 'toe above turf');
+  }
+});
+
+test('results do not depend on the frame rate', () => {
+  const play = (hz) => { const m = new Match(seeded(2)); m.pointer = { x: 1.6, y: 0.5 }; for (let i = 0; i < hz * 40; i++) m.update(1 / hz); return m.history.slice(0, 4).join(); };
+  assert.equal(play(60), play(120));
+});

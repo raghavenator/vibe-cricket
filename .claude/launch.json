@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "vibe-cricket", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 5188 }
+  ]
+}

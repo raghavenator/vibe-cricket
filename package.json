@@ -1,0 +1,12 @@
+{
+  "name": "vibe-cricket",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Side-on cricket batting game for the browser. Your mouse or finger is the bat.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/sim.test.js",
+    "balance": "node test/balance.js"
+  }
+}

@@ -1,0 +1,269 @@
+// The ground: turf, pitch, rope, boards, stands, crowd and sky.
+import * as THREE from 'three';
+import { FIELD, PITCH, CREASE, STUMP_H } from './sim.js';
+import { mat } from './figure.js';
+
+const C = new THREE.Vector3(FIELD.cx, 0, 0);
+
+function canvasTexture(w, h, draw, repeat) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+
+function speckle(g, w, h, n, colors, len) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = colors[(Math.random() * colors.length) | 0];
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 1 + Math.random() * len);
+  }
+}
+
+export class World {
+  constructor(scene) {
+    this.scene = scene;
+    this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 } };
+    this.joy = 0;
+    this.sky(); this.turf(); this.rope(); this.stands(); this.surrounds();
+    this.stumps = [this.wicket(0), this.wicket(PITCH)];
+  }
+
+  add(geometry, material, x = 0, y = 0, z = 0) {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    this.scene.add(m);
+    return m;
+  }
+
+  sky() {
+    const m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 p;
+        void main(){
+          float h = clamp(normalize(p).y, 0., 1.);
+          vec3 c = mix(vec3(.93,.80,.62), vec3(.52,.74,.88), smoothstep(0., .22, h));
+          c = mix(c, vec3(.16,.42,.72), smoothstep(.15, .8, h));
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.dome = this.add(new THREE.SphereGeometry(400, 32, 20), m);
+    this.dome.renderOrder = -1;
+    const cloud = new THREE.MeshBasicMaterial({ color: 0xfff3e0, transparent: true, opacity: 0.8, fog: false });
+    const puff = new THREE.SphereGeometry(1, 14, 10);
+    this.clouds = new THREE.Group();
+    for (let i = 0; i < 11; i++) {
+      const a = Math.PI * (1.02 + 0.98 * (i / 10)), g = new THREE.Group();
+      for (let k = 0; k < 5; k++) {
+        const s = 7 + Math.random() * 8, o = new THREE.Mesh(puff, cloud);
+        o.scale.set(s * 1.7, s * 0.42, s * 0.6); o.position.set((k - 2) * 9, Math.random() * 3, k * 0.5); g.add(o);
+      }
+      g.position.set(Math.cos(a) * 300, 75 + Math.random() * 80, Math.sin(a) * 300);
+      g.lookAt(0, g.position.y, 0);
+      this.clouds.add(g);
+    }
+    this.scene.add(this.clouds);
+  }
+
+  turf() {
+    const tile = canvasTexture(1024, 512, (g, w, h) => {
+      g.fillStyle = '#5d9c3c'; g.fillRect(0, 0, w / 2, h);
+      g.fillStyle = '#6dae47'; g.fillRect(w / 2, 0, w / 2, h);
+      speckle(g, w, h, 16000, ['rgba(30,70,20,.16)', 'rgba(190,220,120,.13)', 'rgba(50,100,30,.16)'], 5);
+    }, [30, 60]);
+    const grass = this.add(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: tile, roughness: 1 }), FIELD.cx, 0, 0);
+    grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
+
+    const strip = canvasTexture(2048, 320, (g, w, h) => {
+      g.fillStyle = '#d2b581'; g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 9000, ['rgba(120,85,40,.16)', 'rgba(255,240,200,.2)', 'rgba(110,130,60,.14)'], 2);
+      for (const cx of [0.12, 0.3, 0.7, 0.88]) { // worn patches on a length
+        const r = g.createRadialGradient(w * cx, h / 2, 5, w * cx, h / 2, 150);
+        r.addColorStop(0, 'rgba(140,98,52,.42)'); r.addColorStop(1, 'rgba(140,98,52,0)');
+        g.fillStyle = r; g.fillRect(0, 0, w, h);
+      }
+      g.strokeStyle = 'rgba(80,55,25,.25)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 40; i++) {
+        let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 5; k++) g.lineTo((x += Math.random() * 30 - 15), (y += Math.random() * 24 - 12));
+        g.stroke();
+      }
+    });
+    const pitch = this.add(new THREE.PlaneGeometry(PITCH + 3.4, 3.05), new THREE.MeshStandardMaterial({ map: strip, roughness: 1 }), PITCH / 2, 0.006, 0);
+    pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true;
+
+    const chalk = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    const line = (x, z, w, d) => { const l = this.add(new THREE.PlaneGeometry(w, d), chalk, x, 0.012, z); l.rotation.x = -Math.PI / 2; l.receiveShadow = true; };
+    for (const [s, dir] of [[0, 1], [PITCH, -1]]) {
+      line(s, 0, 0.05, 2.64);
+      line(s + dir * CREASE, 0, 0.05, 3.66);
+      for (const z of [-1.32, 1.32]) line(s, z, 2.44, 0.05);
+    }
+    // 30-yard circle, marked with discs
+    const disc = new THREE.CylinderGeometry(0.16, 0.16, 0.02, 12);
+    for (let i = 0; i < 44; i++) {
+      const a = (i / 44) * Math.PI * 2;
+      this.add(disc, chalk, FIELD.cx + Math.cos(a) * 37.5, 0.01, Math.sin(a) * 27.4);
+    }
+  }
+
+  rope() {
+    const twist = canvasTexture(64, 64, (g) => {
+      g.fillStyle = '#fbf3dc'; g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = '#b99a63'; g.lineWidth = 9;
+      for (let i = -64; i <= 64; i += 32) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); }
+    }, [620, 1]);
+    const r = this.add(new THREE.TorusGeometry(FIELD.r, 0.15, 10, 320), new THREE.MeshStandardMaterial({ map: twist, roughness: 0.9 }), C.x, 0.13, 0);
+    r.rotation.x = Math.PI / 2; r.castShadow = r.receiveShadow = true;
+
+    const ads = [['VIBE CRICKET', '#12324a', '#ffe9bd'], ['PLAY IT LATE', '#f26b3a', '#fff6e4'], ['TEA AT FOUR', '#fff6e4', '#1d5a46'], ['HOWZAT', '#1d5a46', '#ffd45e']];
+    const board = canvasTexture(2048, 64, (g, w, h) => {
+      ads.forEach(([t, bg, fg], i) => {
+        g.fillStyle = bg; g.fillRect((i * w) / 4, 0, w / 4, h);
+        g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(t, ((i + 0.5) * w) / 4, h / 2 + 3);
+      });
+    }, [-13, 1]);
+    const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 0.95, 200, 1, true), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.48, 0);
+    b.receiveShadow = true;
+  }
+
+  stands() {
+    const from = Math.PI * 0.22, arc = Math.PI * 1.56, TIERS = 11;
+    const pts = [new THREE.Vector2(61.6, 0), new THREE.Vector2(61.6, 1.5)];
+    for (let i = 0; i < TIERS; i++) { const r = 62.6 + i * 1.8, y = 1.5 + i * 1.0; pts.push(new THREE.Vector2(r, y), new THREE.Vector2(r, y + 1)); }
+    pts.push(new THREE.Vector2(84, 12.5), new THREE.Vector2(84, 17));
+    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ color: 0x8b9bab, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0);
+    seg.receiveShadow = true;
+    // Roof in bays, with gaps so it reads as several stands.
+    const roof = new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.8, side: THREE.DoubleSide });
+    const fascia = new THREE.MeshStandardMaterial({ color: 0x1f5673, roughness: 0.8, side: THREE.DoubleSide });
+    const post = mat(0xdfe5ea);
+    for (let i = 0; i < 9; i++) {
+      if (i === 4) continue;
+      const a = from + (arc * (i + 0.06)) / 9, l = (arc * 0.88) / 9;
+      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 18.6), new THREE.Vector2(85, 16.6)], 14, a, l), roof, C.x);
+      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 17.5), new THREE.Vector2(69, 18.7)], 14, a, l), fascia, C.x);
+      for (const k of [0.1, 0.5, 0.9]) {
+        const t = a + l * k;
+        this.add(new THREE.CylinderGeometry(0.14, 0.14, 13, 6), post, C.x + Math.sin(t) * 72, 12, Math.cos(t) * 72);
+      }
+    }
+    // Sight screens
+    for (const x of [FIELD.cx + 59.6, FIELD.cx - 59.6]) this.add(new THREE.BoxGeometry(0.3, 6, 13), mat(0xfbfaf4), x, 3.2, 0);
+
+    const seats = [];
+    for (let k = 0; k < TIERS - 1; k++) {
+      const r = 63.5 + k * 1.8, n = Math.floor((arc * r) / 1.05);
+      for (let i = 0; i < n; i++) {
+        const t = from + (arc * (i + 0.5)) / n;
+        if (Math.random() < 0.14 || Math.abs(((i / n) * 9) % 1) < 0.045) continue;
+        if (k < 5 && Math.abs(Math.cos(t) * r) < 7) continue; // behind the screens
+        seats.push([C.x + Math.sin(t) * r, 2.5 + k, Math.cos(t) * r, t]);
+      }
+    }
+    const sway = (m) => {
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, this.uniforms);
+        s.vertexShader = 'uniform float uTime; uniform float uJoy;\n' + s.vertexShader.replace('#include <project_vertex>', `
+          float ph = instanceMatrix[3][0] * 1.7 + instanceMatrix[3][2] * 2.3;
+          float hop = abs(sin(uTime * (7. + fract(ph) * 3.) + ph)) * uJoy * .75 + sin(uTime * 1.3 + ph) * .02;
+          transformed.y += hop;
+          #include <project_vertex>`);
+      };
+      return m;
+    };
+    const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.27, 0.72, 6), sway(new THREE.MeshLambertMaterial()), seats.length);
+    const heads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.17, 1), sway(new THREE.MeshLambertMaterial()), seats.length);
+    const shirts = [0x2456a6, 0x2456a6, 0x3f86d6, 0xf26b3a, 0xf59a3c, 0xffd45e, 0xf7f1e3, 0xf7f1e3, 0x2f7d5c, 0xb93a4c];
+    const skins = [0x8d5a3b, 0xc58a63, 0xe3b48f, 0x6b4229, 0x2b2b33, 0xf0ece0];
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    seats.forEach(([x, y, z], i) => {
+      body.setMatrixAt(i, m.makeTranslation(x, y + 0.4, z)); heads.setMatrixAt(i, m.makeTranslation(x, y + 0.92, z));
+      body.setColorAt(i, c.set(shirts[(Math.random() * shirts.length) | 0]));
+      heads.setColorAt(i, c.set(skins[(Math.random() * skins.length) | 0]));
+    });
+    body.frustumCulled = heads.frustumCulled = false;
+    this.scene.add(body, heads);
+  }
+
+  surrounds() {
+    const leaf = [0x3f7a3a, 0x4c8a3f, 0x5b9446].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+    const crown = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 70; i++) {
+      const t = Math.PI * (0.98 + 1.04 * Math.random()), r = 98 + Math.random() * 40, s = 7 + Math.random() * 6;
+      const o = this.add(crown, leaf[i % 3], C.x + Math.cos(t) * r, 11 + Math.random() * 5, Math.sin(t) * r);
+      o.scale.set(s, s * 1.25, s); o.rotation.y = i;
+    }
+    const steel = mat(0xb8c3cc), lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
+    for (const t of [0.18, 0.4, 0.62, 0.85]) {
+      const a = -Math.PI * t, x = C.x + Math.cos(a) * 90, z = Math.sin(a) * 90;
+      this.add(new THREE.CylinderGeometry(0.5, 0.9, 42, 8), steel, x, 21, z);
+      const g = new THREE.Group();
+      const back = new THREE.Mesh(new THREE.BoxGeometry(11, 7, 0.6), steel); g.add(back);
+      for (let i = 0; i < 15; i++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.85, 12), lamp); l.position.set(((i % 5) - 2) * 2.1, (Math.floor(i / 5) - 1) * 2.1, 0.35); g.add(l); }
+      g.position.set(x, 44, z); g.lookAt(C.x, 8, 0); this.scene.add(g);
+    }
+  }
+
+  wicket(x) {
+    const wood = mat(0xf0c878, 0.55), g = new THREE.Group(), parts = [];
+    for (const z of [-0.095, 0, 0.095]) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, STUMP_H, 10), wood);
+      s.userData.home = [0, STUMP_H / 2, z]; parts.push(s);
+    }
+    for (const z of [-0.05, 0.05]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), mat(0xf26b3a, 0.5));
+      b.userData.home = [0, STUMP_H + 0.012, z]; b.userData.bail = true; parts.push(b);
+    }
+    for (const p of parts) { p.castShadow = true; g.add(p); }
+    g.position.x = x; this.scene.add(g);
+    const w = { parts, live: false };
+    this.resetWicket(w);
+    return w;
+  }
+
+  resetWicket(w) {
+    w.live = false;
+    for (const p of w.parts) { p.position.set(...p.userData.home); p.rotation.set(p.userData.bail ? Math.PI / 2 : 0, 0, 0); p.userData.v = null; }
+  }
+
+  smash(w, vx) {
+    w.live = true;
+    const d = Math.sign(vx) || -1, k = Math.min(1, Math.abs(vx) / 28);
+    w.parts.forEach((p, i) => {
+      const bail = p.userData.bail;
+      if (!bail && i !== 1 && Math.random() < 0.35) return;
+      p.userData.v = { x: d * (bail ? 3 : 4) * (0.5 + k * Math.random() * 1.3), y: (bail ? 4.5 : 2.4) * (0.6 + 0.5 * k), z: (Math.random() - 0.5) * 3, r: -d * (5 + Math.random() * 9), q: (Math.random() - 0.5) * 8 };
+    });
+  }
+
+  cheer(k) { this.joy = Math.max(this.joy, k); }
+
+  update(dt, simDt, focus) {
+    this.uniforms.uTime.value += dt;
+    this.joy = Math.max(0, this.joy - dt * 0.32);
+    this.uniforms.uJoy.value = Math.min(1, this.joy);
+    this.clouds.position.x = Math.sin(this.uniforms.uTime.value * 0.01) * 20;
+    this.dome.position.set(focus.x, 0, focus.z);
+    for (const w of this.stumps) {
+      if (!w.live) continue;
+      for (const p of w.parts) {
+        const v = p.userData.v;
+        if (!v) continue;
+        v.y -= 9.81 * simDt;
+        p.position.x += v.x * simDt; p.position.y += v.y * simDt; p.position.z += v.z * simDt;
+        p.rotation.z += v.r * simDt; p.rotation.x += v.q * simDt;
+        if (p.position.y < 0.05) {
+          p.position.y = 0.05; v.y *= -0.3; v.x *= 0.6; v.z *= 0.6; v.r *= 0.4; v.q *= 0.4;
+          if (Math.abs(v.y) < 0.4) { p.rotation.z = Math.PI / 2; p.userData.v = null; }
+        }
+      }
+    }
+  }
+}

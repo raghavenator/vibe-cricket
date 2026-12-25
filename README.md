@@ -1,0 +1,37 @@
+# Vibe Cricket
+
+A side-on cricket batting game for the browser. Your mouse, or your finger, is the bat.
+
+**Play: https://raghavenator.github.io/vibe-cricket/**
+
+## How to bat
+
+The batter's arms and bat follow your pointer. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
+
+- **Play it late** and the ball stays on the ground.
+- **Meet it under your eyes** for a flat, hard drive.
+- **Reach out in front** to hit it in the air.
+
+Early contact also drags the ball to leg, late contact sends it to the off side. Swing speed is shot power. You have five wickets. The bowler changes every over (medium, spin, fast), and variety and pace build as you go.
+
+Keys: `P` or `Esc` to pause, `M` to mute.
+
+## Real cricket, and where it cheats
+
+| | Real | Here |
+|---|---|---|
+| Pitch and stumps | 20.12 m, 0.711 m | the same |
+| Boundary from the striker | about 60 to 80 m | 65 m straight, 45 m behind |
+| Bowling speeds | 78 to 147 km/h | the same, with time slowed during the delivery |
+| Ball | 3.6 cm radius | 6.5 cm, so you can see it |
+| LBW, run-outs, wides | yes | no |
+
+## Run it locally
+
+```
+npm start      # http://localhost:5188, no install needed
+npm test       # match rules and physics
+npm run balance  # bots play hundreds of innings and print the scoring mix
+```
+
+There is no build step. `src/sim.js` is the whole match with no graphics in it; `figure.js` animates the people, `world.js` builds the ground, `main.js` ties it together. Three.js is vendored in `vendor/` (MIT licence).
