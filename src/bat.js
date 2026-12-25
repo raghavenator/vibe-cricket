@@ -89,8 +89,8 @@ function bladeTexture() {
 
 /** A grip with rubber rings, a collar where it meets the blade and a rounded top. */
 function gripGeometry() {
-  const p = [[0, -0.128], [0.014, -0.127], [0.02, -0.12], [0.0205, -0.112]];
-  for (let y = -0.106; y < 0.212; y += 0.0045) p.push([0.0178 + (Math.round((y + 0.106) / 0.0045) % 3 ? 0.0014 : -0.0012), y]);
+  const p = [[0, -0.056], [0.014, -0.055], [0.02, -0.048], [0.0205, -0.04]];
+  for (let y = -0.034; y < 0.212; y += 0.0045) p.push([0.0178 + (Math.round((y + 0.034) / 0.0045) % 3 ? 0.0014 : -0.0012), y]);
   p.push([0.0195, 0.215], [0.0195, 0.224], [0.016, 0.226]);
   return new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 14);
 }

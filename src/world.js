@@ -121,16 +121,22 @@ export class World {
     const r = this.add(new THREE.TorusGeometry(FIELD.r, 0.15, 10, 320), new THREE.MeshStandardMaterial({ map: twist, roughness: 0.9 }), C.x, 0.13, 0);
     r.rotation.x = Math.PI / 2; r.castShadow = r.receiveShadow = true;
 
-    const ads = [['VIBE CRICKET', '#12324a', '#ffe9bd'], ['PLAY IT LATE', '#f26b3a', '#fff6e4'], ['TEA AT FOUR', '#fff6e4', '#1d5a46'], ['HOWZAT', '#1d5a46', '#ffd45e']];
-    const board = canvasTexture(2048, 64, (g, w, h) => {
-      ads.forEach(([t, bg, fg], i) => {
-        g.fillStyle = bg; g.fillRect((i * w) / 4, 0, w / 4, h);
-        g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(t, ((i + 0.5) * w) / 4, h / 2 + 3);
-      });
-    }, [-13, 1]);
-    const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 0.95, 200, 1, true), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.48, 0);
-    b.receiveShadow = true;
+    // Sixteen boards: eight on each half of the ground, three times round.
+    const ads = ['VIBE CRICKET', 'YES! NO! WAIT! SORRY!', 'DUCKS SOLD HERE', 'MY NAN CATCHES THOSE', 'WHO ATE THE TEA?', 'IT WAS MISSING LEG', 'SILLY MID-OFF? RUDE.', 'RAIN STOPPED PLAY AGAIN',
+      'VIBE CRICKET', 'NIGHTWATCHMAN WANTED', 'SLIP, GULLY, SNACKS', 'FORGOT MY BOX. PRAY.', 'SANDPAPER NOT SOLD HERE', 'BAD LIGHT, WORSE SHOT', 'THIRD MAN GETS LONELY', 'LBW: LET\'S BLAME WIND'];
+    const paint = [['#12324a', '#ffe9bd'], ['#f26b3a', '#2a0f04'], ['#fff6e4', '#1d5a46'], ['#1d5a46', '#ffd45e']];
+    for (const half of [0, 1]) {
+      const board = canvasTexture(4096, 64, (g, w, h) => {
+        for (let i = 0; i < 8; i++) {
+          const [bg, fg] = paint[i % 4];
+          g.fillStyle = bg; g.fillRect((i * w) / 8, 0, w / 8, h);
+          g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(ads[half * 8 + i], ((i + 0.5) * w) / 8, h / 2 + 3, w / 8 - 28);
+        }
+      }, [-3, 1]);
+      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 0.95, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.48, 0);
+      b.receiveShadow = true;
+    }
   }
 
   stands() {
