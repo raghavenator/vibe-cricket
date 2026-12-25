@@ -41,7 +41,7 @@ test('contact further in front goes higher', () => {
   assert.ok(late < 0.15 && front > 0.3, `${late} ${front}`);
 });
 
-test('the bat never stretches or goes underground', () => {
+test('the bat never stretches or breaks, however wildly it is dragged', () => {
   const rng = seeded(9), m = new Match(rng);
   for (let i = 0; i < 4000; i++) {
     m.pointer = { x: rng() * 5 - 1, y: rng() * 4 - 0.5 };
@@ -49,49 +49,40 @@ test('the bat never stretches or goes underground', () => {
     const b = m.bat;
     assert.ok(Object.values(b.prev).every(Number.isFinite));
     assert.ok(Math.abs(Math.hypot(b.dx, b.dy) - 1) < 0.35, 'blade length');
-    assert.ok(b.hy + b.dy * BAT.toe > -0.12, 'toe above turf');
+    assert.ok(Math.hypot(b.hx - b.shX, b.hy - b.shY) < 0.66, 'arms');
   }
 });
 
-test('sideways sweeps the bat through its arc at any height', () => {
+const settle = (m, x, y, n = 150) => { for (let i = 0; i < n; i++) { m.pointer = { x, y }; m.idle(1 / 60); } return m.bat; };
+test('inside arm\'s reach the blade follows the pointer; beyond it the bat points there', () => {
   const m = new Match(seeded(1));
-  for (const y of [0.4, 0.9, 1.4]) {
-    const angles = [0.4, 1.0, 1.35, 1.7, 2.1].map((x) => { for (let i = 0; i < 120; i++) { m.pointer = { x, y }; m.idle(1 / 60); } return m.bat.angle; });
-    angles.forEach((a, i) => i && assert.ok(a > angles[i - 1], angles.join()));
-    assert.ok(angles[0] < -150 && Math.abs(angles[2] + 95) < 12 && angles[4] > -55, angles.join());
+  for (const [x, y] of [[1.2, 0.5], [1.4, 0.8], [1.6, 1.0]]) {
+    const b = settle(m, x, y);
+    assert.ok(Math.hypot(b.bx - x, b.by - y) < 0.2, `${x},${y}: ${b.bx},${b.by}`);
   }
+  const b = settle(m, 2.6, 0.9);
+  assert.ok(Math.abs(b.angle - Math.atan2(0.9 - b.hy, 2.6 - b.hx) * 180 / Math.PI) < 20, `${b.angle}`);
+  assert.ok(settle(m, 0.3, 0.9).angle < -135, 'backlift');
 });
-test('the middle of the blade comes through level with the pointer', () => {
+test('raising the pointer raises the hands, and lowering it takes the bat through the turf', () => {
   const m = new Match(seeded(1));
-  for (const y of [0.4, 0.8, 1.2, 1.5]) {
-    for (let i = 0; i < 120; i++) { m.pointer = { x: 1.8, y }; m.idle(1 / 60); }
-    const blade = m.bat.hy + m.bat.dy * BAT.sweet;
-    assert.ok(Math.abs(blade - y) < 0.14, `${y}: ${blade}`);
-  }
-});
-test('close to the body, raising the pointer lifts the hands and keeps the bat upright', () => {
-  const m = new Match(seeded(1)), hands = [];
-  for (const y of [0.5, 0.8, 1.1, 1.4, 1.7]) {
-    for (let i = 0; i < 120; i++) { m.pointer = { x: 1.4, y }; m.idle(1 / 60); }
-    hands.push(m.bat.hy);
-    if (y < 1.5) assert.ok(m.bat.angle > -115 && m.bat.angle < -60, `${y}: ${m.bat.angle}`);
-  }
+  const hands = [0.2, 0.6, 1.0, 1.3].map((y) => settle(m, 1.45, y).hy);
   hands.forEach((h, i) => i && assert.ok(h > hands[i - 1], hands.join()));
-  assert.ok(hands[4] - hands[0] > 0.6, hands.join());
+  assert.ok(hands[3] - hands[0] > 0.5, hands.join());
+  const b = settle(m, 1.3, 0);
+  assert.ok(b.hy + b.dy * BAT.toe < -0.05, 'toe below ground');
 });
-
 test('the bat has weight, and feels the same in the run-up and the delivery', () => {
   const swing = (phase) => {
     const m = new Match(seeded(1));
-    const aim = (deg) => { m.pointer = { x: deg < -100 ? 0.4 : 2.2, y: 0.8 }; };
-    for (let i = 0; i < 200; i++) { aim(-200); m.idle(1 / 60); }
+    settle(m, 0.4, 0.8);
     m.phase = phase;
     let t = 0;
-    while (m.bat.angle < -40 && t < 3) { aim(-30); m.idle(m.timeScale / 240); t += 1 / 240; }
+    while (m.bat.angle < -60 && t < 3) { m.pointer = { x: 2.2, y: 0.7 }; m.idle(m.timeScale / 240); t += 1 / 240; }
     return t;
   };
   const a = swing('runup'), b = swing('delivery');
-  assert.ok(a > 0.22 && a < 0.4, `${a}s`);
+  assert.ok(a > 0.15 && a < 0.45, `${a}s`);
   assert.ok(Math.abs(a - b) < 0.03, `${a} vs ${b}`);
 });
 

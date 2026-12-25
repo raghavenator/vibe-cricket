@@ -6,7 +6,7 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 ## How to bat
 
-Move the pointer from left to right to swing the bat through its arc. How high you do it sets how high the bat travels, and the batter goes down for full balls or stands tall for short ones. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
+Your pointer drags the bat by its blade, and the bat has real weight, so it lags, swings and follows through. In close, the blade follows the pointer. Further out, the arms stretch and the bat points at it. Start the swing a little early. On a phone, slide a finger anywhere on the screen; the bat copies the movement, so your thumb never covers it.
 
 - **Match the height of the ball**: low to drive, chest high to pull.
 - **Hit it late** and the ball stays on the ground.

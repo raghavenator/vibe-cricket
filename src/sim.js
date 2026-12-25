@@ -29,40 +29,25 @@ const H = 1 / 480;
 const RUN_TIME = 2.45;
 const SPEED_CAP = 40;
 
-// Where the bat hangs for each pointer position: angles in degrees (0 points at the
-// bowler, -90 straight down, below -150 is the backlift). Side to side runs the bat
-// through its arc; height decides how upright the arc finishes. Mapped by eye from
-// how Foddy's Top Spinner behaves.
-const ARC_X = [-0.45, -0.2, 0, 0.12, 0.25, 0.4, 0.55, 0.8, 1.2, 1.8]; // in front of the batter
-const ARC_Y = [0.1, 0.5, 0.95, 1.4, 1.9];
-const ARC = [
-  [-160, -150, -138, -118, -98, -78, -60, -50, -42, -30],
-  [-180, -165, -142, -122, -100, -68, -50, -38, -28, -18],
-  [-200, -186, -150, -120, -97, -62, -36, -20, -10, -2],
-  [-210, -200, -155, -118, -93, -55, -28, -6, 12, 18],
-  [-215, -200, -155, -112, -88, -42, 0, 34, 40, 38],
-];
-// Hands relative to the shoulder for each bat angle: forward, and up (backlift only).
-const HANDS = [[-235, -0.05, -0.12], [-190, 0, -0.32], [-150, 0.1, -0.42], [-110, 0.3, -0.42], [-90, 0.36, 0], [-60, 0.38, 0], [-30, 0.36, 0], [0, 0.4, 0], [60, 0.36, 0]];
-const HANDS_TOP = 0.4, HANDS_LOW = -0.6, REACH = 0.64;
-const SWING_MIN = -235, SWING_MAX = 60;
-// The bat has weight: it winds up and settles like a damped spring, with a top speed.
-// Both are per real second, so the slowed-down delivery does not change the feel.
-const SWING_SPRING = 25, SWING_RATE = 760, POWER_SCALE = 0.45;
+// The bat is a weight on the end of two arms, and the pointer drags it by the blade.
+// These numbers were fitted to a recording of somebody playing Foddy's Top Spinner,
+// so the lag, the heft and the follow-through match it. All per real second, so the
+// slowed-down delivery does not change the feel.
+const SWING = {
+  pull: 82.5, damp: 2.44, max: 124, // spring from the pointer to the blade
+  grip: 0.956, // how far down towards the sweet spot it pulls
+  hands: 0.032, // weight of the arms next to the blade's 1
+  air: 8.2, stiff: 49.7, // drag on the blade and on the arms
+  lift: 0.2, // aim this far above the pointer, to make up for the blade's weight
+  sag: 21, reach: 0.58, // the blade's weight, and how far the arms go
+  hold: 520, holdX: 0.36, holdY: -0.11, // where the arms like to carry the hands, from the shoulder
+};
+const SWING_MIN = -240, SWING_MAX = 80;
+const POWER_SCALE = 0.29; // lower hits harder
 const DEG = Math.PI / 180;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hyp = Math.hypot;
-const slot = (xs, v) => { // which gap v falls in, and how far across it
-  let i = 1;
-  while (i < xs.length - 1 && v > xs[i]) i++;
-  return [i, clamp((v - xs[i - 1]) / (xs[i] - xs[i - 1]), 0, 1)];
-};
-function arc(x, y) {
-  const [i, u] = slot(ARC_X, x), [j, v] = slot(ARC_Y, y);
-  const row = (k) => ARC[k][i - 1] + (ARC[k][i] - ARC[k][i - 1]) * u;
-  return row(j - 1) + (row(j) - row(j - 1)) * v;
-}
 const ease = (v, a, b) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 export const BOWLERS = {
@@ -160,7 +145,7 @@ export class Match {
     this.striker = 0; this.partner = 1;
     this.card.batters[0].in = this.card.batters[1].in = true;
     this.acc = 0; this.time = 0;
-    this.bat = { leanX: 0, crouch: 0, angle: -110, spin: 0, rise: 0, level: 0.35, cool: 0 };
+    this.bat = { leanX: 0, crouch: 0, angle: -110, cool: 0 };
     this.solveBat(0);
     this.bat.prev = this.batPose();
     this.nextBall();
@@ -239,45 +224,56 @@ export class Match {
   // --- bat -----------------------------------------------------------------
 
   /**
-   * Moving the pointer side to side swings the bat through its arc. Moving it up
-   * and down sets the height the blade travels at, so a pull shot is the same
-   * sweep as a drive, just played higher. The body goes with it: down and forward
-   * for full balls, tall and back for short ones.
+   * Two weights, hands and blade, a fixed distance apart. A spring drags the blade
+   * to the pointer, the hands follow as far as the arms allow, and the body leans
+   * a little after the hands. Inside arm's reach the blade sits on the pointer;
+   * beyond it the bat stretches out and points there. The turf does not stop it.
    */
   solveBat(dt) {
-    const b = this.bat, p = this.pointer;
-    const high = ease(p.y, 0.85, 1.35);
-    const lean = clamp((p.x - 1.15) * 0.75, -0.3, 0.9) * (1 - 0.7 * high) - 0.1 * high;
-    const crouch = 0.13 * Math.abs(lean) + clamp(0.75 - p.y, 0, 0.7) * 0.26 * ease(p.x, 0.5, 1.2);
-    const real = dt / this.timeScale;
-    const kb = dt ? 1 - Math.exp(-real / 0.11) : 1;
-    b.leanX += (lean - b.leanX) * kb;
-    b.crouch += (crouch - b.crouch) * kb;
-    b.rise += (clamp(p.y - 1.15, 0, 0.6) * 0.2 - b.rise) * kb; // up on the toes
-    b.shX = 0.98 + b.leanX * 0.8;
-    b.shY = 1.38 - b.crouch + b.rise;
-
-    const want = arc((p.x - 1.35) / 1.2 + 0.25, p.y);
-    if (dt) {
-      const w = SWING_SPRING;
-      b.spin = clamp(b.spin + (w * w * (want - b.angle) - 2 * w * b.spin) * real, -SWING_RATE, SWING_RATE);
-      b.level += (p.y - b.level) * (1 - Math.exp(-real / 0.05));
-    } else Object.assign(b, { angle: want, spin: 0, level: p.y });
-    b.angle = clamp(b.angle + b.spin * real, SWING_MIN, SWING_MAX);
+    const b = this.bat, p = this.pointer, len = BAT.sweet;
+    if (b.hx === undefined) {
+      Object.assign(b, { hx: 1.2, hy: 0.85, hvx: 0, hvy: 0, bvx: 0, bvy: 0, bx: 1.2 + len * Math.cos(b.angle * DEG), by: 0.85 + len * Math.sin(b.angle * DEG) });
+    }
+    const h = dt / this.timeScale;
+    if (h) {
+      const S = SWING, g = S.grip;
+      let fx = S.pull * (p.x - b.hx - (b.bx - b.hx) * g), fy = S.pull * (p.y + S.lift - b.hy - (b.by - b.hy) * g);
+      const f = hyp(fx, fy);
+      if (f > S.max) { fx *= S.max / f; fy *= S.max / f; }
+      fx -= S.damp * (b.hvx + (b.bvx - b.hvx) * g);
+      fy -= S.damp * (b.hvy + (b.bvy - b.hvy) * g);
+      const wh = 1 / S.hands, slowH = Math.exp(-S.stiff * h), slowB = Math.exp(-S.air * h);
+      this.placeShoulder();
+      b.hvx = (b.hvx + (fx * (1 - g) * wh + S.hold * (b.shX + S.holdX - b.hx)) * h) * slowH;
+      b.hvy = (b.hvy + (fy * (1 - g) * wh + S.hold * (b.shY + S.holdY - b.hy)) * h) * slowH;
+      b.bvx = (b.bvx + fx * g * h) * slowB;
+      b.bvy = (b.bvy + (fy * g - S.sag) * h) * slowB;
+      const { hx, hy, bx, by } = b;
+      b.hx += b.hvx * h; b.hy += b.hvy * h; b.bx += b.bvx * h; b.by += b.bvy * h;
+      this.placeShoulder();
+      for (let i = 0; i < 3; i++) {
+        const dx = b.bx - b.hx, dy = b.by - b.hy, l = hyp(dx, dy) || 1, u = (l - len) / l / (wh + 1);
+        b.hx += dx * u * wh; b.hy += dy * u * wh; b.bx -= dx * u; b.by -= dy * u;
+        const ax = b.hx - b.shX, ay = b.hy - b.shY, a = hyp(ax, ay);
+        if (a > S.reach) { b.hx = b.shX + ax * S.reach / a; b.hy = b.shY + ay * S.reach / a; }
+      }
+      // Wrists only turn so far.
+      const turn = Math.atan2(b.by - b.hy, b.bx - b.hx) / DEG - b.angle;
+      b.angle += turn - 360 * Math.round(turn / 360);
+      const lim = clamp(b.angle, SWING_MIN, SWING_MAX);
+      if (lim !== b.angle) { b.angle = lim; b.bx = b.hx + len * Math.cos(lim * DEG); b.by = b.hy + len * Math.sin(lim * DEG); }
+      b.hvx = (b.hx - hx) / h; b.hvy = (b.hy - hy) / h; b.bvx = (b.bx - bx) / h; b.bvy = (b.by - by) / h;
+    } else this.placeShoulder();
     b.dx = Math.cos(b.angle * DEG);
     b.dy = Math.sin(b.angle * DEG);
+  }
 
-    const [i, k] = slot(HANDS.map((h) => h[0]), b.angle), [, x0, y0] = HANDS[i - 1], [, x1, y1] = HANDS[i];
-    // Coming through, the middle of the blade travels level with the pointer.
-    const through = ease(b.angle, -150, -100);
-    const back = y0 + (y1 - y0) * k + clamp(b.level - 0.8, -0.4, 0.8) * 0.3;
-    let ox = x0 + (x1 - x0) * k, oy = back + (b.level - b.dy * BAT.sweet - b.shY - back) * through;
-    oy = clamp(oy, HANDS_LOW, HANDS_TOP);
-    const far = hyp(ox, oy);
-    if (far > REACH) { ox *= REACH / far; oy *= REACH / far; }
-    b.hx = b.shX + ox;
-    b.hy = b.shY + oy;
-    b.hy += Math.max(0, 0.04 - (b.hy + b.dy * BAT.toe)); // keep the toe out of the turf
+  placeShoulder() {
+    const b = this.bat;
+    b.shX = 1.08 + 0.22 * (b.hx - 1.2);
+    b.shY = 1.27 + 0.1 * (b.hy - 0.9);
+    b.leanX = (b.shX - 0.98) / 0.8;
+    b.crouch = 1.38 - b.shY;
   }
 
   /** Title screen and pauses: the bat still follows you, nothing else moves. */
@@ -302,7 +298,7 @@ export class Match {
     let nx = -bt.dy * side, ny = bt.dx * side;
     // A touch of help: the face plays a little straighter than it really is.
     // More so up high, or every pull would go straight up.
-    nx += Math.sign(nx) * (0.55 + 0.8 * ease(b.y, 0.75, 1.2));
+    nx += Math.sign(nx) * (0.55 + 1.3 * ease(b.y, 0.75, 1.15));
     const nl = hyp(nx, ny);
     nx /= nl; ny /= nl;
     const power = this.timeScale / (H * POWER_SCALE); // judged on how fast you really swung
@@ -318,6 +314,8 @@ export class Match {
     const tx = -ny, ty = nx, vt = (rvx * tx + rvy * ty) * 0.75;
     let vx = cvx + tx * vt - q * vn * nx;
     let vy = cvy + ty * vt - q * vn * ny;
+    if (vy < 0) vy *= 0.5; // a drive into the ground still races away
+    if (vx > 0 && vy > vx) { const s = hyp(vx, vy); vx = s * 0.8; vy = s * 0.6; } // skiers become big hits
     let sp = hyp(vx, vy);
     if (sp > SPEED_CAP) { vx *= SPEED_CAP / sp; vy *= SPEED_CAP / sp; sp = SPEED_CAP; }
 
