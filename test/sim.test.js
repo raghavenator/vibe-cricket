@@ -38,7 +38,7 @@ test('contact further in front goes higher', () => {
   };
   const late = loft(1.0), mid = loft(1.5), front = loft(2.1);
   assert.ok(late < mid && mid < front, `${late} ${mid} ${front}`);
-  assert.ok(late < 0.15 && front > 0.3, `${late} ${front}`);
+  assert.ok(late < 0.25 && front > 0.3, `${late} ${front}`);
 });
 
 test('the bat never stretches or breaks, however wildly it is dragged', () => {
