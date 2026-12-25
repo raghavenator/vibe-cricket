@@ -38,12 +38,12 @@ const hair = [0x1d1a1c, 0x1d1a1c, 0x3a2519, 0x5b3a22, 0xb58a4a, 0x8f8f94];
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
 export class Crowd {
-  /** seats: [x, y, z, angle round the ground][]; `uniforms` carries uTime and uJoy. */
+  /** seats: [x, y, z, angle round the ground][]; `uniforms` carries uTime, uJoy and uWave (how far the flags have swung). */
   constructor(scene, seats, uniforms) {
     const skinned = (material, move) => {
       material.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, uniforms);
-        s.vertexShader = 'uniform float uTime; uniform float uJoy; attribute float part; attribute float arm; attribute vec3 aSkin; attribute vec3 aHair; attribute float aSeed;\n' + s.vertexShader
+        s.vertexShader = 'uniform float uTime; uniform float uJoy; uniform float uWave; attribute float part; attribute float arm; attribute vec3 aSkin; attribute vec3 aHair; attribute float aSeed;\n' + s.vertexShader
           .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = part < .5 ? vColor.rgb : part < 1.5 ? aSkin : part < 2.5 ? aHair : vec3(.06, .075, .14);\n vColor.rgb *= 1.3;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>\n ${move}`);
       };
@@ -64,7 +64,7 @@ export class Crowd {
     const cloth = skinned(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), `
       float t = uTime * 5. + aSeed * 40.;
       if (part < .5) { transformed.z += sin(transformed.x * 4. - t) * .16 * transformed.x; transformed.y += sin(transformed.x * 3. - t) * .06 * transformed.x; }
-      transformed.x += sin(uTime * (1.4 + uJoy * 3.) + aSeed * 30.) * (.12 + uJoy * .25) * (transformed.y - .8);
+      transformed.x += sin(uWave + aSeed * 30.) * (.12 + uJoy * .25) * (transformed.y - .8);
       transformed.y += uJoy * .4;`);
     const build = (geometry, material, list, size) => {
       const mesh = new THREE.InstancedMesh(geometry, material, list.length), o = new THREE.Object3D(), c = new THREE.Color();

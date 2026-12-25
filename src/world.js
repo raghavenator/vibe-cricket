@@ -38,7 +38,7 @@ function shuffle(a) {
 export class World {
   constructor(scene) {
     this.scene = scene;
-    this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 } };
+    this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 }, uWave: { value: 0 } };
     this.joy = 0;
     this.sky(); this.turf(); this.rope(); this.stands(); this.surrounds();
     this.stumps = [this.wicket(0), this.wicket(PITCH)];
@@ -263,6 +263,8 @@ export class World {
     this.uniforms.uTime.value += dt;
     this.joy = Math.max(0, this.joy - dt * 0.32);
     this.uniforms.uJoy.value = Math.min(1, this.joy);
+    // Added up frame by frame: time multiplied by a changing speed would make the flags thrash as a cheer fades.
+    this.uniforms.uWave.value += dt * (1.4 + this.uniforms.uJoy.value * 2.2);
     this.clouds.position.x = Math.sin(this.uniforms.uTime.value * 0.01) * 20;
     this.dome.position.set(focus.x, 0, focus.z);
     for (const w of this.stumps) {
