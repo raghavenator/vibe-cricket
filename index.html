@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#0c1638">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23b3261e'/%3E%3Cpath d='M12 3c5 8 5 18 0 26M16 2.500c5 8 5 19 0 27' stroke='%23fff3dc' stroke-width='1.600' fill='none' stroke-dasharray='2 1.500'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8a577da02a">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=11e309691d","./vendor/three.module.js":"./vendor/three.module.js?v=11e309691d","./vendor/three.core.js":"./vendor/three.core.js?v=11e309691d","./src/audio.js":"./src/audio.js?v=8a577da02a","./src/bat.js":"./src/bat.js?v=8a577da02a","./src/card.js":"./src/card.js?v=8a577da02a","./src/crest.js":"./src/crest.js?v=8a577da02a","./src/crowd.js":"./src/crowd.js?v=8a577da02a","./src/figure.js":"./src/figure.js?v=8a577da02a","./src/fx.js":"./src/fx.js?v=8a577da02a","./src/main.js":"./src/main.js?v=8a577da02a","./src/menu.js":"./src/menu.js?v=8a577da02a","./src/season.js":"./src/season.js?v=8a577da02a","./src/sim.js":"./src/sim.js?v=8a577da02a","./src/store.js":"./src/store.js?v=8a577da02a","./src/teams.js":"./src/teams.js?v=8a577da02a","./src/world.js":"./src/world.js?v=8a577da02a"}}</script>
+<link rel="stylesheet" href="style.css?v=d1daaf95ff">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js?v=11e309691d","./vendor/three.module.js":"./vendor/three.module.js?v=11e309691d","./vendor/three.core.js":"./vendor/three.core.js?v=11e309691d","./src/audio.js":"./src/audio.js?v=d1daaf95ff","./src/bat.js":"./src/bat.js?v=d1daaf95ff","./src/card.js":"./src/card.js?v=d1daaf95ff","./src/crest.js":"./src/crest.js?v=d1daaf95ff","./src/crowd.js":"./src/crowd.js?v=d1daaf95ff","./src/figure.js":"./src/figure.js?v=d1daaf95ff","./src/fx.js":"./src/fx.js?v=d1daaf95ff","./src/main.js":"./src/main.js?v=d1daaf95ff","./src/menu.js":"./src/menu.js?v=d1daaf95ff","./src/season.js":"./src/season.js?v=d1daaf95ff","./src/sim.js":"./src/sim.js?v=d1daaf95ff","./src/store.js":"./src/store.js?v=d1daaf95ff","./src/teams.js":"./src/teams.js?v=d1daaf95ff","./src/world.js":"./src/world.js?v=d1daaf95ff"}}</script>
 </head>
 <body>
 <canvas id="game" aria-label="Cricket ground"></canvas>
@@ -27,7 +27,7 @@
   </div>
   <section class="corner">
     <div class="buttons"><button id="mute" type="button" aria-pressed="false" aria-label="Mute" title="Mute (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="line waves" d="M16.500 9a4.500 4.500 0 0 1 0 6M19 6a8.500 8.500 0 0 1 0 12"/><path class="line cross" d="M16.500 9.500l5 5M21.500 9.500l-5 5"/></svg></button><button id="pause" type="button" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z"/></svg></button></div>
-    <canvas id="map" width="240" height="240" aria-label="Field map"></canvas>
+    <canvas id="map" width="480" height="480" aria-label="Field map"></canvas>
   </section>
   <div id="strike" hidden><div role="status"><b id="strikeTitle"></b><span id="strikeSub"></span></div><button id="skip" type="button">Skip ahead</button></div>
   <div id="nets" role="group" aria-label="Training nets" hidden></div>
@@ -54,6 +54,6 @@
   </div>
 </div>
 <noscript>Vibe Cricket needs JavaScript.</noscript>
-<script type="module" src="src/main.js?v=8a577da02a"></script>
+<script type="module" src="src/main.js?v=d1daaf95ff"></script>
 </body>
 </html>

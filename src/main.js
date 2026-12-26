@@ -241,19 +241,52 @@ function note(id, text, ms = 2200) {
   clearTimeout(fades[id]); fades[id] = setTimeout(() => el.classList.remove('on'), ms);
 }
 
-const map = $('map').getContext('2d');
+// The field from above. The ground itself never changes, so it is painted once and stamped each frame.
+const MAP = 480, MID = MAP / 2, ROPE = 202, PER = ROPE / FIELD.r; // canvas size, its middle, the rope, and pixels to a metre
+const map = $('map').getContext('2d'), mapX = (x) => MID + (x - FIELD.cx) * PER, mapY = (z) => MID + z * PER;
+const disc = (g, x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const mapGround = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = MAP;
+  const g = c.getContext('2d');
+  disc(g, MID, MID, 238, '#0c1638'); disc(g, MID, MID, 228, '#26397a'); disc(g, MID, MID, 224, '#0c1638');
+  g.save(); g.beginPath(); g.arc(MID, MID, 216, 0, 7); g.clip();
+  g.fillStyle = '#2c6a31'; g.fillRect(0, 0, MAP, MAP); // outside the rope
+  g.beginPath(); g.arc(MID, MID, ROPE, 0, 7); g.clip();
+  for (let i = -5; i < 5; i++) { g.fillStyle = i % 2 ? '#4c9a44' : '#5cab4f'; g.fillRect(MID + i * 41, 0, 42, MAP); } // mown stripes
+  g.fillStyle = 'rgba(255,255,255,.09)'; g.beginPath(); g.ellipse(MID, MID, 37.5 * PER, 27.4 * PER, 0, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3; g.setLineDash([9, 9]); g.stroke(); g.setLineDash([]); // the ring
+  const light = g.createRadialGradient(MID, MID * 0.7, 40, MID, MID, ROPE);
+  light.addColorStop(0, 'rgba(255,255,210,.16)'); light.addColorStop(0.65, 'rgba(0,0,0,0)'); light.addColorStop(1, 'rgba(0,25,10,.38)');
+  g.fillStyle = light; g.fillRect(0, 0, MAP, MAP);
+  g.fillStyle = 'rgba(0,30,10,.35)'; g.fillRect(mapX(0) - 5, MID - 10, PITCH * PER + 10, 25);
+  g.fillStyle = '#e3c48c'; g.fillRect(mapX(0) - 5, MID - 12, PITCH * PER + 10, 24);
+  g.fillStyle = '#fff'; for (const x of [CREASE, PITCH - CREASE]) g.fillRect(mapX(x) - 1.5, MID - 12, 3, 24);
+  g.restore();
+  return c;
+})();
+let mapPath = []; // where this hit has been
 function drawMap() {
-  const g = map, S = 240, k = 106 / FIELD.r, X = (x) => S / 2 + (x - FIELD.cx) * k, Y = (z) => S / 2 + z * k;
-  g.clearRect(0, 0, S, S);
-  g.fillStyle = '#0c1638'; g.beginPath(); g.arc(S / 2, S / 2, 117, 0, 7); g.fill();
-  g.fillStyle = '#3d7a3c'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(S / 2, S / 2, 106, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = '#d2b581'; g.fillRect(X(0), Y(0) - 5, PITCH * k, 10);
-  const dot = (x, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
-  for (const f of match.fielders) dot(f.x, f.z, 7, teamAt(1 - match.team).dot);
-  if (match.phase !== 'runup') { const b = match.ball; dot(b.x, b.z, 6, '#fff'); dot(b.x, b.z, 4, '#c4231b'); }
-  if (match.alone) return void dot(1.2, 0, 6, teamAt(0).dot);
-  const r = match.runner, k2 = r.done % 2 ? 1 - r.p : r.p, along = lerp(1.2, PITCH - 1.2, k2);
-  dot(along, 2, 6, teamAt(match.team).dot); dot(PITCH - along, -2, 6, teamAt(match.team).dot);
+  const g = map, dead = match.phase === 'dead', b = match.ball;
+  g.clearRect(0, 0, MAP, MAP); g.drawImage(mapGround, 0, 0);
+  g.lineWidth = 7; g.strokeStyle = dead && match.last === 6 ? '#f26b3a' : dead && match.last === 4 ? '#ffd21f' : '#fff6de'; // the rope lights up
+  g.beginPath(); g.arc(MID, MID, ROPE, 0, 7); g.stroke();
+  // Past the rope the ball stops at the rim, so it never leaves the map.
+  const far = Math.hypot(b.x - FIELD.cx, b.z) * PER, k = Math.min(1, 212 / (far || 1)), bx = MID + (b.x - FIELD.cx) * PER * k, by = MID + b.z * PER * k;
+  if (match.phase === 'runup' || match.phase === 'delivery') mapPath = [];
+  else if (match.hit && k === 1) mapPath.push(bx, by);
+  if (mapPath.length > 2) {
+    g.lineWidth = 5; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.moveTo(mapPath[0], mapPath[1]);
+    for (let i = 2; i < mapPath.length; i += 2) g.lineTo(mapPath[i], mapPath[i + 1]);
+    g.stroke();
+  }
+  const man = (x, z, color, r = 14, edge = '#0c1638') => { const px = mapX(x), py = mapY(z); disc(g, px + 1, py + 4, r + 3, 'rgba(0,25,10,.45)'); disc(g, px, py, r + 3, edge); disc(g, px, py, r, color); };
+  for (const f of match.fielders) man(f.x, f.z, teamAt(1 - match.team).color);
+  if (match.alone) man(1.2, 0, teamAt(0).color, 12, '#fff');
+  else {
+    const r = match.runner, along = lerp(1.2, PITCH - 1.2, r.done % 2 ? 1 - r.p : r.p);
+    man(along, 2.6, teamAt(match.team).color, 11, '#fff'); man(PITCH - along, -2.6, teamAt(match.team).color, 11, '#fff');
+  }
+  if (match.phase !== 'runup') { disc(g, bx, by, 14, '#fff'); disc(g, bx, by, 10, '#d3202e'); }
 }
 
 // --- events from the match ---------------------------------------------------------
