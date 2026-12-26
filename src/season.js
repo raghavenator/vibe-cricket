@@ -18,12 +18,15 @@ function shuffle(a, rng) {
 /** `mine` lists the teams you bat for. `career` is a copy of the career batter, whose team is always in. */
 export function createTournament({ name, kind, teams, mine = [], rounds = 1, career = null }, rng = Math.random) {
   const t = { id: uid(), name, kind, teams: [...teams], mine: [...mine], rounds, career, fixtures: [], stats: { bat: {}, bowl: {} }, champion: null, runnerUp: null, played: Date.now() };
+  // Seasons saved before this format came in don't have the mark, and finish the way they started.
+  if (kind === 'playoffs') t.secondChance = true;
   const draw = shuffle(teams, rng);
   if (kind === 'cup') buildCup(t, draw, rng); else buildLeague(t, draw, rounds, rng);
   return t;
 }
 
-// sides: [bats first, bats second], decided by a coin toss. A knockout side can start out as null, fed by from[i].
+// sides: [bats first, bats second], decided by a coin toss. A knockout side can start out as null, fed by the
+// winner of fixture from[i], or by its loser if that fixture is also `loserOf`.
 const fixture = (t, stage, sides, from = null) => { const f = { id: t.fixtures.length, stage, sides, from, scores: null, winner: null, text: '' }; t.fixtures.push(f); return f; };
 const toss = (sides, rng) => (rng() < 0.5 ? sides : [sides[1], sides[0]]);
 
@@ -113,14 +116,19 @@ export function record(t, f, scores, result, rng = Math.random) {
   tally(t, f);
   for (const g of t.fixtures) {
     if (!g.from?.includes(f.id)) continue;
-    g.sides[g.from.indexOf(f.id)] = f.winner;
+    g.sides[g.from.indexOf(f.id)] = g.loserOf === f.id ? f.sides.find((s) => s !== f.winner) : f.winner;
     if (!g.sides.includes(null)) g.sides = settle(g, rng);
   }
   if (t.kind !== 'cup' && t.fixtures.every((g) => g.scores)) {
     const order = table(t).map((r) => r.team);
     if (t.kind === 'league') { t.champion = order[0]; t.runnerUp = order[1]; }
     else if (!t.fixtures.some((g) => g.stage === 'Final')) {
-      if (t.teams.length > 4) {
+      if (t.secondChance && through(t) === 4) {
+        // First and second play for a place in the final. The loser gets another go, against the winner of third v fourth.
+        const q1 = fixture(t, 'Qualifier 1', toss([order[0], order[1]], rng)), el = fixture(t, 'Eliminator', toss([order[2], order[3]], rng));
+        const q2 = fixture(t, 'Qualifier 2', [null, null], [q1.id, el.id]); q2.loserOf = q1.id;
+        fixture(t, 'Final', [null, null], [q1.id, q2.id]);
+      } else if (through(t) === 4) {
         const a = fixture(t, 'Semi-final', toss([order[0], order[3]], rng)), b = fixture(t, 'Semi-final', toss([order[1], order[2]], rng));
         fixture(t, 'Final', [null, null], [a.id, b.id]);
       } else fixture(t, 'Final', toss([order[0], order[1]], rng));
@@ -131,6 +139,9 @@ export function record(t, f, scores, result, rng = Math.random) {
 }
 /** Both finalists known: toss for who bats first, keeping `from` lined up. */
 function settle(g, rng) { if (rng() < 0.5) { g.from.reverse(); return [g.sides[1], g.sides[0]]; } return g.sides; }
+
+/** How many teams go through from the table to the playoffs. */
+export const through = (t) => (t.teams.length > (t.secondChance ? 3 : 4) ? 4 : 2);
 
 /** League table: two points a win, one a tie, then net run rate. */
 export function table(t) {

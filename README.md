@@ -9,7 +9,7 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 Eight teams of six (Blue, Coral, Gold, Purple, Teal, Black, White, Pink), five overs and five wickets a side.
 
 - **Exhibition**: any two teams. Bat for both, or for one and let the other be simulated.
-- **Tournaments**: a league or a league with playoffs for three to eight teams, or a knockout cup for four or eight. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept.
+- **Tournaments**: a league or a league with playoffs for three to eight teams, or a knockout cup for four or eight. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept. Playoffs work like the IPL: 1st v 2nd for a place in the final, 3rd v 4th to stay in, then the loser of the first plays the winner of the second. With three teams, the top two play a final.
 - **Career**: create one batter and enter tournaments with a team. You only face your own balls, and once you are out the innings is simulated. Stats are kept per tournament and overall.
 
 Tournament and career matches start with a toss: call it, and choose to bat or bowl if you win. Progress, including a match you leave halfway, is saved in your browser.

@@ -23,7 +23,7 @@ test('every size and kind of tournament plays through to a champion', () => {
   for (const kind of ['league', 'playoffs', 'cup']) for (let n = 3; n <= 8; n++) for (let s = 1; s <= 8; s++) {
     const rng = seeded(s * 31 + n), t = createTournament({ name: 'T', kind, teams: [0, 1, 2, 3, 4, 5, 6, 7].slice(0, n), rounds: 1 + (s % 2) }, rng);
     const played = finish(t, rng), league = (n * (n - 1) / 2) * (1 + (s % 2));
-    assert.equal(played, kind === 'cup' ? n - 1 : kind === 'league' ? league : league + (n > 4 ? 3 : 1), `${kind} ${n}`);
+    assert.equal(played, kind === 'cup' ? n - 1 : kind === 'league' ? league : league + (n > 3 ? 4 : 1), `${kind} ${n}`);
     assert.ok(t.teams.includes(t.champion) && t.teams.includes(t.runnerUp) && t.champion !== t.runnerUp);
     for (const f of t.fixtures) { assert.ok(f.sides[0] !== f.sides[1]); assert.ok(f.scores); }
     if (kind === 'cup') { // nobody plays on after losing
@@ -35,6 +35,33 @@ test('every size and kind of tournament plays through to a champion', () => {
       assert.ok(Math.abs(sum(rows, 'rf') - sum(rows, 'ra')) < 1e-9);
     }
   }
+});
+
+test('playoffs: 1 v 2 for the final, and the loser meets the winner of 3 v 4', () => {
+  let again = 0;
+  for (let s = 1; s <= 60; s++) {
+    const rng = seeded(s), n = 4 + (s % 5), career = s % 2 ? { id: 'c', name: 'Me', team: 0, pos: 1 } : null;
+    const t = createTournament({ name: 'T', kind: 'playoffs', teams: [0, 1, 2, 3, 4, 5, 6, 7].slice(0, n), career }, rng);
+    for (let f; (f = nextFixture(t));) {
+      if (!career || !f.sides.includes(0)) { simulate(t, f, rng); continue; }
+      const m = new Match(rng); // the career batter's own matches, toss included
+      flip(f, 0, 'heads', rng); batFirst(f, 0);
+      m.reset(setupFor(t, f)); play(m, rng); m.startChase(); play(m, rng); record(t, f, m.scores, m.result, rng);
+    }
+    const seed = table(t).map((r) => r.team), [q1, el, q2, fin] = t.fixtures.slice(-4), out = (f) => f.sides.find((x) => x !== f.winner), set = (...a) => a.sort();
+    assert.deepEqual([q1, el, q2, fin].map((f) => f.stage), ['Qualifier 1', 'Eliminator', 'Qualifier 2', 'Final']);
+    assert.deepEqual(set(...q1.sides), set(seed[0], seed[1])); assert.deepEqual(set(...el.sides), set(seed[2], seed[3]));
+    assert.deepEqual(set(...q2.sides), set(out(q1), el.winner)); assert.deepEqual(set(...fin.sides), set(q1.winner, q2.winner));
+    assert.equal(t.champion, fin.winner); assert.equal(t.runnerUp, out(fin));
+    if (t.champion === out(q1)) again++;
+  }
+  assert.ok(again > 0); // losing the first one doesn't stop you winning it
+});
+
+test('a season saved before the new playoffs finishes with semi-finals', () => {
+  const rng = seeded(9), t = createTournament({ name: 'T', kind: 'playoffs', teams: [0, 1, 2, 3, 4, 5] }, rng);
+  delete t.secondChance; finish(t, rng);
+  assert.deepEqual(t.fixtures.slice(-3).map((f) => f.stage), ['Semi-final', 'Semi-final', 'Final']);
 });
 
 test('an eight-team cup is a full bracket with no byes', () => {

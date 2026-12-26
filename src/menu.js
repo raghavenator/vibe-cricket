@@ -1,6 +1,6 @@
 // Every screen outside a match: home, exhibition, tournaments and careers.
 import { TEAMS } from './teams.js';
-import { KINDS, uid, createTournament, nextFixture, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
+import { KINDS, uid, createTournament, nextFixture, through, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
 import { crest, colors, duel, icon } from './crest.js';
 import { headRow, td, perOver, overs, showScores } from './card.js';
 
@@ -84,7 +84,7 @@ export function createMenu({ db, begin, resume, dress }) {
       const c = tf.careerId && db.career(tf.careerId), n = tf.teams.length;
       // A cup only runs as a full bracket, so nobody gets a bye.
       const short = tf.kind === 'cup' && n !== 4 && n !== 8 ? 'A cup needs four or eight teams.' : n < 3 ? 'Pick at least three.' : '';
-      const finals = n > 4 ? 'The top four play semi-finals and a final.' : 'The top two play a final.';
+      const finals = n > 3 ? 'Then 1st plays 2nd for a place in the final. The loser gets a second chance, against the winner of 3rd v 4th.' : 'The top two play a final.';
       return {
         title: 'New tournament', back: c ? `career:${c.id}` : 'tournaments', sub: c ? `${c.name} plays for ${TEAMS[c.team].name}.` : '',
         body: field('Name', `<input id="name" maxlength="24" autocomplete="off" value="${tf.name}" aria-label="Tournament name">`)
@@ -170,20 +170,25 @@ export function createMenu({ db, begin, resume, dress }) {
   };
 
   // --- tournament tabs ------------------------------------------------------------------
+  const ROUTE = {
+    'Qualifier 1': '1st v 2nd. Win and you are in the final, lose and you play qualifier 2.',
+    Eliminator: '3rd v 4th. Win and you play qualifier 2, lose and you are out.',
+    'Qualifier 2': 'The winner takes the last place in the final.',
+  };
   function fixtures(t) {
     const side = (f, i) => {
-      if (f.sides[i] === null) return `<span class="tbd">Winner of ${label(t, t.fixtures[f.from[i]])}</span>`;
+      if (f.sides[i] === null) return `<span class="tbd">${f.loserOf === f.from[i] ? 'Loser' : 'Winner'} of ${label(t, t.fixtures[f.from[i]])}</span>`;
       return `<span class="${f.scores && f.winner !== f.sides[i] ? 'lost' : ''}">${tag(f.sides[i])}${f.scores ? `<b>${line(f.scores[i])}</b>` : ''}</span>`;
     };
     let stage = ''; const next = nextFixture(t);
     return `<div class="fixtures">${t.fixtures.map((f) => {
-      const h = f.stage !== stage ? `<h3>${f.stage}${t.fixtures.filter((g) => g.stage === f.stage).length > 1 && !f.stage.startsWith('Round') ? 's' : ''}</h3>` : ''; stage = f.stage;
+      const h = f.stage !== stage ? `<h3>${f.stage}${t.fixtures.filter((g) => g.stage === f.stage).length > 1 && !f.stage.startsWith('Round') ? 's' : ''}</h3>${ROUTE[f.stage] ? `<p class="line">${ROUTE[f.stage]}</p>` : ''}` : ''; stage = f.stage;
       const inner = `<span class="two">${side(f, 0)}${side(f, 1)}</span><small>${f.scores ? f.text : isMine(t, f) ? (t.career ? 'You play in this one' : 'You bat in this one') : ''}</small>`;
       return h + (f.scores ? btn('go', inner, `card:${t.id}/${f.id}`, 'fx') : `<div class="fx${f === next ? ' next' : ''}">${inner}</div>`);
     }).join('')}</div>`;
   }
   const label = (t, f) => { const same = t.fixtures.filter((g) => g.stage === f.stage); return `${f.stage.toLowerCase()}${same.length > 1 ? ` ${same.indexOf(f) + 1}` : ''}`; };
-  const standings = (t) => `<table>${headRow('Team', ['P', 'W', 'L', 'T', 'NRR', 'Pts'])}${table(t).map((r, i) => `<tr class="${t.kind === 'playoffs' && i === (t.teams.length > 4 ? 3 : 1) ? 'cut' : ''}"><th scope="row">${tag(r.team)}</th>${td(r.played)}${td(r.won)}${td(r.lost)}${td(r.tied)}${td((r.nrr > 0 ? '+' : '') + r.nrr.toFixed(2))}${td(`<b>${r.points}</b>`)}</tr>`).join('')}</table><p class="line">${t.kind === 'playoffs' ? `The top ${t.teams.length > 4 ? 'four go' : 'two go'} through. ` : ''}Level on points, net run rate decides.</p>`;
+  const standings = (t) => `<table>${headRow('Team', ['P', 'W', 'L', 'T', 'NRR', 'Pts'])}${table(t).map((r, i) => `<tr class="${t.kind === 'playoffs' && i === through(t) - 1 ? 'cut' : ''}"><th scope="row">${tag(r.team)}</th>${td(r.played)}${td(r.won)}${td(r.lost)}${td(r.tied)}${td((r.nrr > 0 ? '+' : '') + r.nrr.toFixed(2))}${td(`<b>${r.points}</b>`)}</tr>`).join('')}</table><p class="line">${t.kind === 'playoffs' ? `The top ${through(t) === 4 ? 'four' : 'two'} go through${t.secondChance && through(t) === 4 ? ', and the top two get a second chance' : ''}. ` : ''}Level on points, net run rate decides.</p>`;
   const none = '<p class="hint">Nothing yet. Play or simulate a match first.</p>';
   const batting = (t) => { const l = battingList(t); return l.length ? `<table class="wide-t">${headRow('Batter', ['Inn', 'Runs', 'Avg', 'SR', '4s', '6s', 'HS'])}${l.map((b) => `<tr class="${b.you ? 'you' : ''}"><th scope="row">${crest(b.team)}${b.name}</th>${td(b.innings)}${td(`<b>${b.runs}</b>`)}${td(average(b))}${td(sr(b))}${td(b.fours)}${td(b.sixes)}${td(high(b))}</tr>`).join('')}</table>` : none; };
   const bowling = (t) => { const l = bowlingList(t); return l.length ? `<table class="wide-t">${headRow('Bowler', ['O', 'Runs', 'Wkts', 'Avg', 'Econ', 'Best'])}${l.map((b) => `<tr><th scope="row">${crest(b.team)}${b.name}</th>${td(overs(b.balls))}${td(b.runs)}${td(`<b>${b.wickets}</b>`)}${td(b.wickets ? (b.runs / b.wickets).toFixed(1) : '-')}${td(perOver(b.runs, b.balls))}${td(b.best.join('/'))}</tr>`).join('')}</table>` : none; };
