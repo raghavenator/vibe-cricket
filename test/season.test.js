@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/sim.js';
 import { TEAMS, squadFor } from '../src/teams.js';
-import { createTournament, nextFixture, simulate, record, table, setupFor, flip, batFirst, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
+import { createTournament, nextFixture, simulate, record, table, form, setupFor, flip, batFirst, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
 import { Bot, seeded } from './bot.js';
 
 const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
@@ -56,6 +56,18 @@ test('playoffs: 1 v 2 for the final, and the loser meets the winner of 3 v 4', (
     if (t.champion === out(q1)) again++;
   }
   assert.ok(again > 0); // losing the first one doesn't stop you winning it
+});
+
+test('recent form is the last five results, playoffs and all', () => {
+  const rng = seeded(6), t = createTournament({ name: 'T', kind: 'playoffs', teams: [0, 1, 2, 3, 4, 5, 6, 7] }, rng);
+  assert.deepEqual(form(t, 0), []);
+  const all = Object.fromEntries(t.teams.map((x) => [x, []]));
+  for (let f; (f = nextFixture(t));) {
+    simulate(t, f, rng);
+    for (const s of f.sides) all[s].push(f.winner === null ? 'T' : f.winner === s ? 'W' : 'L');
+    for (const x of t.teams) assert.deepEqual(form(t, x), all[x].slice(-5));
+  }
+  assert.equal(form(t, t.champion).at(-1), 'W'); assert.equal(form(t, t.runnerUp).at(-1), 'L');
 });
 
 test('a season saved before the new playoffs finishes with semi-finals', () => {

@@ -1,6 +1,6 @@
 // Every screen outside a match: home, exhibition, tournaments and careers.
 import { TEAMS } from './teams.js';
-import { KINDS, uid, createTournament, nextFixture, through, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
+import { KINDS, uid, createTournament, nextFixture, through, form, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
 import { crest, colors, duel, icon } from './crest.js';
 import { headRow, td, perOver, overs, showScores } from './card.js';
 
@@ -21,7 +21,7 @@ const high = (b) => (b.innings ? `${b.high}${b.highNo ? '*' : ''}` : '-');
 const line = (s) => `${s.runs}/${s.wickets}`;
 
 /** db: saved games. begin(setup, ctx): start a match. resume(): carry on the saved one. */
-export function createMenu({ db, begin, resume, dress }) {
+export function createMenu({ db, begin, nets, resume, dress }) {
   let screen = 'home', arg = null, tab = 'fixtures', shown = '';
   const ex = { sides: [0, 1], bat: 'both' };
   let tossed = false; // just flipped, so spin the coin
@@ -46,6 +46,7 @@ export function createMenu({ db, begin, resume, dress }) {
         big: true,
         body: `${l ? tile('resume', '', icon('play'), `Carry on: ${names[0]} v ${names[1]}`, `${names[l.team]} ${l.runs}/${l.wickets} after ${overs(l.balls)} overs`, true) : ''}
           ${open && db.live?.ctx.tid !== open.id ? tile('go', `tournament:${open.id}`, icon('play'), `Continue ${open.name}`, `${open.career ? `${open.career.name}'s career. ` : ''}${status(open)}`, !l) : ''}
+          ${btn('nets', `${icon('nets')}<span><b>Training Nets</b><small>Straight in to bat, just you and a bowler</small></span>`, '', 'mode cage')}
           ${tile('go', 'exhibition', icon('versus'), 'Exhibition', 'One match between any two teams')}
           ${tile('go', 'tournaments', icon('trophy'), 'Tournaments', 'Leagues, playoffs and knockout cups')}
           ${tile('go', 'careers', icon('star'), 'Career', 'Be one batter and build a record')}
@@ -170,17 +171,24 @@ export function createMenu({ db, begin, resume, dress }) {
   };
 
   // --- tournament tabs ------------------------------------------------------------------
+  const RESULT = { W: 'won', L: 'lost', T: 'tied' };
+  /** The last five results as bubbles, latest on the right. `pad` leaves gaps for games not played yet. */
+  const bubbles = (t, team, pad = false) => {
+    const f = form(t, team); if (!f.length && !pad) return '';
+    const gaps = pad ? '<i></i>'.repeat(5 - f.length) : '';
+    return `<span class="form" role="img" aria-label="${f.length ? `Recent results, latest last: ${f.map((r) => RESULT[r]).join(', ')}` : 'No results yet'}">${gaps}${f.map((r) => `<i class="${r}">${r}</i>`).join('')}</span>`;
+  };
   const ROUTE = {
     'Qualifier 1': '1st v 2nd. Win and you are in the final, lose and you play qualifier 2.',
     Eliminator: '3rd v 4th. Win and you play qualifier 2, lose and you are out.',
     'Qualifier 2': 'The winner takes the last place in the final.',
   };
   function fixtures(t) {
+    let stage = ''; const next = nextFixture(t);
     const side = (f, i) => {
       if (f.sides[i] === null) return `<span class="tbd">${f.loserOf === f.from[i] ? 'Loser' : 'Winner'} of ${label(t, t.fixtures[f.from[i]])}</span>`;
-      return `<span class="${f.scores && f.winner !== f.sides[i] ? 'lost' : ''}">${tag(f.sides[i])}${f.scores ? `<b>${line(f.scores[i])}</b>` : ''}</span>`;
+      return `<span class="${f.scores && f.winner !== f.sides[i] ? 'lost' : ''}">${tag(f.sides[i])}${f.scores ? `<b>${line(f.scores[i])}</b>` : f === next ? bubbles(t, f.sides[i]) : ''}</span>`;
     };
-    let stage = ''; const next = nextFixture(t);
     return `<div class="fixtures">${t.fixtures.map((f) => {
       const h = f.stage !== stage ? `<h3>${f.stage}${t.fixtures.filter((g) => g.stage === f.stage).length > 1 && !f.stage.startsWith('Round') ? 's' : ''}</h3>${ROUTE[f.stage] ? `<p class="line">${ROUTE[f.stage]}</p>` : ''}` : ''; stage = f.stage;
       const inner = `<span class="two">${side(f, 0)}${side(f, 1)}</span><small>${f.scores ? f.text : isMine(t, f) ? (t.career ? 'You play in this one' : 'You bat in this one') : ''}</small>`;
@@ -188,7 +196,7 @@ export function createMenu({ db, begin, resume, dress }) {
     }).join('')}</div>`;
   }
   const label = (t, f) => { const same = t.fixtures.filter((g) => g.stage === f.stage); return `${f.stage.toLowerCase()}${same.length > 1 ? ` ${same.indexOf(f) + 1}` : ''}`; };
-  const standings = (t) => `<table>${headRow('Team', ['P', 'W', 'L', 'T', 'NRR', 'Pts'])}${table(t).map((r, i) => `<tr class="${t.kind === 'playoffs' && i === through(t) - 1 ? 'cut' : ''}"><th scope="row">${tag(r.team)}</th>${td(r.played)}${td(r.won)}${td(r.lost)}${td(r.tied)}${td((r.nrr > 0 ? '+' : '') + r.nrr.toFixed(2))}${td(`<b>${r.points}</b>`)}</tr>`).join('')}</table><p class="line">${t.kind === 'playoffs' ? `The top ${through(t) === 4 ? 'four' : 'two'} go through${t.secondChance && through(t) === 4 ? ', and the top two get a second chance' : ''}. ` : ''}Level on points, net run rate decides.</p>`;
+  const standings = (t) => `<table>${headRow('Team', ['P', 'W', 'L', 'T', 'NRR', 'Pts', 'Form'])}${table(t).map((r, i) => `<tr class="${t.kind === 'playoffs' && i === through(t) - 1 ? 'cut' : ''}"><th scope="row">${tag(r.team)}</th>${td(r.played)}${td(r.won)}${td(r.lost)}${td(r.tied)}${td((r.nrr > 0 ? '+' : '') + r.nrr.toFixed(2))}${td(`<b>${r.points}</b>`)}${td(bubbles(t, r.team, true))}</tr>`).join('')}</table><p class="line">${t.kind === 'playoffs' ? `The top ${through(t) === 4 ? 'four' : 'two'} go through${t.secondChance && through(t) === 4 ? ', and the top two get a second chance' : ''}. ` : ''}Level on points, net run rate decides. Form is the last five games, latest on the right.</p>`;
   const none = '<p class="hint">Nothing yet. Play or simulate a match first.</p>';
   const batting = (t) => { const l = battingList(t); return l.length ? `<table class="wide-t">${headRow('Batter', ['Inn', 'Runs', 'Avg', 'SR', '4s', '6s', 'HS'])}${l.map((b) => `<tr class="${b.you ? 'you' : ''}"><th scope="row">${crest(b.team)}${b.name}</th>${td(b.innings)}${td(`<b>${b.runs}</b>`)}${td(average(b))}${td(sr(b))}${td(b.fours)}${td(b.sixes)}${td(high(b))}</tr>`).join('')}</table>` : none; };
   const bowling = (t) => { const l = bowlingList(t); return l.length ? `<table class="wide-t">${headRow('Bowler', ['O', 'Runs', 'Wkts', 'Avg', 'Econ', 'Best'])}${l.map((b) => `<tr><th scope="row">${crest(b.team)}${b.name}</th>${td(overs(b.balls))}${td(b.runs)}${td(`<b>${b.wickets}</b>`)}${td(b.wickets ? (b.runs / b.wickets).toFixed(1) : '-')}${td(perOver(b.runs, b.balls))}${td(b.best.join('/'))}</tr>`).join('')}</table>` : none; };
@@ -205,7 +213,7 @@ export function createMenu({ db, begin, resume, dress }) {
 
   const acts = {
     go(v) { const i = v.indexOf(':'); if (i < 0) go(v); else go(v.slice(0, i), v.slice(i + 1)); },
-    resume: () => resume(),
+    resume: () => resume(), nets: () => nets(),
     tab(v) { tab = v; draw(); },
     'ex-step'(v) { // the next team along, skipping the one they are playing
       const [i, d] = v.split(':').map(Number), n = TEAMS.length;

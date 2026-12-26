@@ -224,3 +224,25 @@ test('a hit is only marked as a six when it clears the rope on the full', () => 
   }
   assert.ok(n >= 25);
 });
+
+test('training nets: no overs, no end, one batter, and the switches do what they say', () => {
+  for (const fielders of [false, true]) {
+    const rng = seeded(7), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.5, err: 0.09 });
+    m.reset({ sides: [0, 1], you: [true, false], nets: { fielders } }); let was = '', stuck = 0;
+    for (let i = 0; i < 1e6 && m.balls < 300; i++) {
+      bot.tick(); m.update(m.timeScale / 60); m.events.length = 0;
+      assert.equal(m.striker, 0); assert.equal(m.fielders.length, fielders ? 6 : 1); assert.notEqual(m.phase, 'over');
+      if (m.phase === 'dead' && m.last === 6) assert.ok(!m.ball.stuck, 'a six stops in mid-air');
+      stuck = m.phase === was ? stuck + 1 : 0; was = m.phase; assert.ok(stuck < 1200, `stuck in ${m.phase}`);
+    }
+    assert.equal(m.balls, 300); assert.ok(m.runs > 100 && m.wickets > (fielders ? 10 : 0), `${m.runs}/${m.wickets}`);
+    assert.equal(m.card.batters[0].out, null); assert.ok(m.card.batters[0].balls >= 300); // no-balls are faced too
+    if (!fielders) for (const r of [0, 1, 2, 4, 6]) assert.ok(m.history.includes(r), `never scored ${r}`);
+  }
+  const m = new Match(seeded(3)); m.reset({ sides: [0, 1], you: [true, false], nets: {} });
+  for (const [length, lo, hi] of [['yorker', 1, 2], ['full', 3, 5], ['good', 5.2, 7.4], ['short', 7, 10.4]]) for (const bowler of ['fast', 'medium', 'spin']) for (let i = 0; i < 30; i++) {
+    m.setNets({ length, bowler }); assert.equal(m.kind, bowler); assert.ok(m.delivery.land >= lo && m.delivery.land <= hi, `${length} ${m.delivery.land}`);
+  }
+  m.update(0.1); m.setNets({ fielders: true }); assert.equal(m.fielders.length, 6);
+  m.reset(); assert.equal(m.nets, null);
+});

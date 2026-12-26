@@ -100,6 +100,12 @@ function launchFor(speed, landX) {
   return (lo + hi) / 2;
 }
 
+/** Training nets: one batter, no overs, nothing at stake. The first choice in each list is the default. */
+export const NETS = { fielders: [false, true], bowler: ['any', 'fast', 'medium', 'spin'], length: ['any', 'yorker', 'full', 'good', 'short'] };
+/** Where the cage stands: behind the stumps, and up the far side. */
+export const CAGE = { back: -3.2, side: -3, front: 3.4, high: 3.4 };
+const LENGTHS = { yorker: [0, 0.03], full: [0.2, 0.42], good: [0.42, 0.8], short: [0.8, 1] }; // slices of the roll in makeDelivery
+
 export class Match {
   constructor(rng = Math.random) {
     this.rng = rng;
@@ -112,8 +118,8 @@ export class Match {
    * A new match. sides: which two teams, batting first then second. you: which of them you bat for.
    * career: { side, name, pos } when you play as a single batter; everyone else is simulated.
    */
-  reset({ sides = [0, 1], you = [true, true], career = null } = {}) {
-    this.setup = { sides, you, career };
+  reset({ sides = [0, 1], you = [true, true], career = null, nets = null } = {}) {
+    this.setup = { sides, you, career, ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
     this.squads = sides.map((t, i) => squadFor(t, career?.side === i ? career : null));
     this.team = 0; this.target = null; this.scores = []; this.result = null;
     this.startInnings();
@@ -124,6 +130,14 @@ export class Match {
     this.target = this.scores[0].runs + 1;
     this.startInnings();
   }
+
+  get nets() { return this.setup.nets || null; }
+  /** In the nets with nobody out there: just you, the bowler and the cage. */
+  get alone() { return !!this.nets && !this.nets.fielders; }
+  /** Change what the nets throw at you. A bowler still running in starts again; otherwise it waits for the next ball. */
+  setNets(change) { Object.assign(this.nets, change); if (this.phase === 'runup') this.nextBall(); }
+  /** How hard the bowling is trying. It builds through a match, and stays put in the nets. */
+  get level() { return this.nets ? 1 : this.over; }
 
   /** Do you have any batting to do in this innings? */
   plays(side = this.team) { const { you, career } = this.setup; return career ? career.side === side : you[side]; }
@@ -178,7 +192,7 @@ export class Match {
 
   /** How fast game time runs. The delivery is slowed so real speeds are playable. */
   get timeScale() {
-    if (this.phase === 'delivery') return Math.min(this.type.scale + this.over * 0.018, 0.95);
+    if (this.phase === 'delivery') return Math.min(this.type.scale + this.level * 0.018, 0.95);
     if (this.phase === 'play') return this.playT < 0.2 ? 0.75 : this.fielded || this.ball.rolling ? 1.45 : 1.15;
     return 1;
   }
@@ -186,7 +200,8 @@ export class Match {
   nextBall() {
     const newOver = this.balls % 6 === 0 && !this.freeHit; // a free hit follows a no-ball, so the over is still going
     if (newOver) this.overLog = [];
-    this.kind = ROTATION[this.over % ROTATION.length];
+    const want = this.nets?.bowler;
+    this.kind = !want ? ROTATION[this.over % ROTATION.length] : want === 'any' ? ROTATION[Math.floor(this.rng() * 3)] : want;
     this.type = BOWLERS[this.kind];
     const f = FIELDS[this.over % FIELDS.length];
     this.phase = 'runup';
@@ -200,6 +215,7 @@ export class Match {
       ...f.map(([x, z]) => ({ role: 'field', x, z, react: 0.5, speed: 5.7 })),
     ].map((o, i) => ({ ...o, name: names[i], heading: Math.atan2(-o.z, -o.x), v: 0, state: 'idle', t: 0, cool: 0, last: Infinity, target: null }));
     this.fielders[1].heading = 0;
+    if (this.alone) this.fielders.length = 1;
     this.moveBowler();
     this.runner = { active: false, p: 0, done: 0 };
     this.ball = { x: RELEASE.x, y: RELEASE.y, z: RELEASE.z, vx: 0, vy: 0, vz: 0, held: this.fielders[0] };
@@ -228,12 +244,12 @@ export class Match {
   get safe() { return this.noball || this.freeHit; }
 
   makeDelivery() {
-    const kph = this.rand(...this.type.kph) + Math.min(this.over * 0.8, 10);
-    const roll = this.rng();
+    const kph = this.rand(...this.type.kph) + Math.min(this.level * 0.8, 10);
+    const only = LENGTHS[this.nets?.length], roll = only ? this.rand(...only) : this.rng();
     const spin = this.kind === 'spin';
     let name, land, ey = 0.56, fh = 0.87, speed = kph / 3.6;
     // Variety opens up as the innings goes on.
-    const spice = clamp(0.35 + this.over * 0.12, 0, 1);
+    const spice = clamp(0.35 + this.level * 0.12, 0, 1);
     if (roll < 0.1 * spice) { name = 'Yorker'; land = this.rand(1.0, 2.0); }
     else if (roll < 0.2 * spice + 0.03) { name = 'Full toss'; land = this.rand(-3.5, -1.5); }
     else if (roll < 0.42) { name = 'Full'; land = this.rand(3, 5); }
@@ -244,7 +260,7 @@ export class Match {
     if (spin) {
       ey = this.rand(0.5, 0.66); fh = this.rand(0.74, 1);
       if (fh > 0.93 && land > 2) name = 'Skidder';
-    } else if (this.over > 0 && this.rng() < 0.14) { speed *= 0.76; name = 'Slower ball'; }
+    } else if (this.level > 0 && this.rng() < 0.14) { speed *= 0.76; name = 'Slower ball'; }
     return { name, land, ey, fh, speed, kph: speed * 3.6, swing: this.rand(-0.35, 0.35) };
   }
 
@@ -397,6 +413,7 @@ export class Match {
 
   /** Look ahead along the ball's path and send the nearest two after it. */
   plan() {
+    if (this.alone) { this.eta = Infinity; return; }
     const b = { ...this.ball }, path = [], dt = 1 / 60;
     let rope = false;
     for (let i = 0; i < 720; i++) {
@@ -501,6 +518,7 @@ export class Match {
     if (symbol === 4) bat.fours++;
     if (symbol === 6) bat.sixes++;
     bat.streak = symbol === 6 ? (bat.streak || 0) + 1 : 0; // sixes off balls in a row
+    if (this.nets) { if (symbol === 'W') bowl.wickets++; return; } // you stay in, and on strike
     if (symbol === 'W') {
       bowl.wickets++;
       bat.out = this.howOut;
@@ -534,7 +552,7 @@ export class Match {
     const f = extra.by && this.ball.held;
     this.howOut = !f ? `b ${this.bowler}` : extra.by === 'bowler' ? `c & b ${this.bowler}` : `c ${f.name} b ${this.bowler}`;
     this.emit('out', { how, ...extra });
-    this.finish('W', 4.2); // long enough to read the batter's innings
+    this.finish('W', this.nets ? 2 : 4.2); // long enough to read the batter's innings
   }
 
   boundary(runs) {
@@ -546,7 +564,8 @@ export class Match {
 
   /** Next ball, or the end of the innings. */
   advance() {
-    if (this.wickets >= WICKETS || this.won || this.balls >= OVERS * 6) this.closeInnings(); else this.nextBall();
+    if (this.nets) this.nextBall();
+    else if (this.wickets >= WICKETS || this.won || this.balls >= OVERS * 6) this.closeInnings(); else this.nextBall();
   }
 
   // --- simulated balls -------------------------------------------------------------
@@ -630,6 +649,7 @@ export class Match {
     if (this.noball && !this.called && (struck || b.x < 0.5)) { this.called = true; this.emit('noball'); }
     if (struck) return;
     if (this.hitStumps(px)) return;
+    if (this.alone) { if (this.hitNet(b.z)) this.finish(0, 0.8); return; }
     const kp = this.fielders[1];
     if (b.x < kp.x + 0.35) {
       b.held = kp; b.vx = b.vy = b.vz = 0;
@@ -637,6 +657,23 @@ export class Match {
       this.emit('beaten');
       this.finish(0, 1);
     }
+  }
+
+  /** The cage stops the ball dead and lets it drop. */
+  hitNet(pz) {
+    const b = this.ball, back = b.x < CAGE.back && b.z > CAGE.side && b.z < -CAGE.side, side = pz >= CAGE.side && b.z < CAGE.side && b.x < CAGE.front;
+    if (b.y > CAGE.high || !(back || side)) return false;
+    b.x = Math.max(b.x, CAGE.back); b.z = Math.max(b.z, CAGE.side);
+    if (back) { b.vx = Math.abs(b.vx) * 0.06; b.vz *= 0.2; } else { b.vz = Math.abs(b.vz) * 0.06; b.vx *= 0.2; }
+    b.vy *= 0.2; b.rolling = false;
+    this.emit('net');
+    return true;
+  }
+
+  /** Nobody to run against, so a hit is worth what it would usually fetch: 1 past the ring, more if it nearly gets there. */
+  worth() {
+    const b = this.ball, d = hyp(b.x, b.z);
+    return d > 46 ? 3 : d > 30 ? 2 : d > 13 ? 1 : 0;
   }
 
   hitStumps(px) {
@@ -655,11 +692,11 @@ export class Match {
     const b = this.ball;
     stepBall(b, dt);
     const r = radius(b.x, b.z);
-    if (r > 62 && b.y < 2 + (r - 62) * 0.55) { b.stuck = true; b.vx = b.vy = b.vz = 0; this.emit('crowd'); }
+    if (!this.nets && r > 62 && b.y < 2 + (r - 62) * 0.55) { b.stuck = true; b.vx = b.vy = b.vz = 0; this.emit('crowd'); }
   }
 
   stepPlay(dt) {
-    const b = this.ball, px = b.x;
+    const b = this.ball, px = b.x, pz = b.z;
     this.playT += dt;
     this.stepRunners(dt);
     if (this.fielded) {
@@ -703,6 +740,11 @@ export class Match {
     }
     if (this.hitStumps(px)) return;
     if (radius(b.x, b.z) > FIELD.r) return void this.boundary(this.hit.grounded ? 4 : 6);
+    if (this.alone) {
+      if (this.hitNet(pz)) return void this.finish(0, 0.8);
+      if (b.rolling && hyp(b.vx, b.vz) < 2) { const n = this.worth(); if (n) this.emit('run', { n }); this.finish(n, 0.7); }
+      return;
+    }
     this.tryField();
     // Look again as it unfolds, so everyone notices when the ball beats somebody.
     if (this.phase === 'play' && !this.fielded && this.playT > this.nextLook) { this.nextLook = this.playT + 0.25; this.plan(); }
@@ -710,6 +752,7 @@ export class Match {
 
   /** The batters only take runs they can make, so there are no run-outs. */
   stepRunners(dt) {
+    if (this.alone) return;
     const r = this.runner, pace = this.misfield ? HURRY : RUN_TIME;
     if (r.active) {
       r.p += dt / pace;

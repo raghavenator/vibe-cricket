@@ -140,6 +140,10 @@ export function record(t, f, scores, result, rng = Math.random) {
 /** Both finalists known: toss for who bats first, keeping `from` lined up. */
 function settle(g, rng) { if (rng() < 0.5) { g.from.reverse(); return [g.sides[1], g.sides[0]]; } return g.sides; }
 
+/** A team's latest results in this tournament, oldest first: 'W', 'L' or 'T'. Playoffs count. */
+export const form = (t, team, n = 5) => t.fixtures.filter((f) => f.scores && f.sides.includes(team)).slice(-n)
+  .map((f) => (f.winner === null ? 'T' : f.winner === team ? 'W' : 'L'));
+
 /** How many teams go through from the table to the playoffs. */
 export const through = (t) => (t.teams.length > (t.secondChance ? 3 : 4) ? 4 : 2);
 

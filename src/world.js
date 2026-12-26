@@ -1,6 +1,6 @@
 // The ground: turf, pitch, rope, boards, stands, crowd and sky.
 import * as THREE from 'three';
-import { FIELD, PITCH, CREASE, STUMP_H } from './sim.js';
+import { FIELD, PITCH, CREASE, STUMP_H, CAGE } from './sim.js';
 import { mat } from './figure.js';
 import { Crowd } from './crowd.js';
 
@@ -40,14 +40,16 @@ export class World {
     this.scene = scene;
     this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 }, uWave: { value: 0 } };
     this.joy = 0;
-    this.sky(); this.turf(); this.rope(); this.stands(); this.surrounds();
+    this.arena = new THREE.Group(); this.cage = new THREE.Group(); // one or the other: a full stadium, or training nets
+    scene.add(this.arena, this.cage);
+    this.sky(); this.turf(); this.rope(); this.stands(); this.surrounds(); this.nets(); this.practice(false);
     this.stumps = [this.wicket(0), this.wicket(PITCH)];
   }
 
-  add(geometry, material, x = 0, y = 0, z = 0) {
+  add(geometry, material, x = 0, y = 0, z = 0, to = this.scene) {
     const m = new THREE.Mesh(geometry, material);
     m.position.set(x, y, z);
-    this.scene.add(m);
+    to.add(m);
     return m;
   }
 
@@ -153,7 +155,7 @@ export class World {
     // Sixteen boards: eight on each half of the ground, three times round.
     this.boards = [0, 1].map((half) => {
       const board = canvasTexture(4096, 96, () => {}, [-3, 1]);
-      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 1.42, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.71, 0);
+      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 1.42, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.71, 0, this.arena);
       b.receiveShadow = true;
       return board;
     });
@@ -204,7 +206,7 @@ export class World {
         g.fillStyle = '#8ea9cc'; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 4, y + 5, 24, S - 5);
       }
     }, [44, 1]);
-    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ map: seating, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0);
+    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ map: seating, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0, this.arena);
     seg.receiveShadow = true;
     // Roof in bays, with gaps so it reads as several stands.
     const roof = new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.8, side: THREE.DoubleSide });
@@ -213,15 +215,15 @@ export class World {
     for (let i = 0; i < 9; i++) {
       if (i === 4) continue;
       const a = from + (arc * (i + 0.06)) / 9, l = (arc * 0.88) / 9;
-      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 18.6), new THREE.Vector2(85, 16.6)], 14, a, l), roof, C.x);
-      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 17.5), new THREE.Vector2(69, 18.7)], 14, a, l), fascia, C.x);
+      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 18.6), new THREE.Vector2(85, 16.6)], 14, a, l), roof, C.x, 0, 0, this.arena);
+      this.add(new THREE.LatheGeometry([new THREE.Vector2(69, 17.5), new THREE.Vector2(69, 18.7)], 14, a, l), fascia, C.x, 0, 0, this.arena);
       for (const k of [0.1, 0.5, 0.9]) {
         const t = a + l * k;
-        this.add(new THREE.CylinderGeometry(0.14, 0.14, 13, 6), post, C.x + Math.sin(t) * 72, 12, Math.cos(t) * 72);
+        this.add(new THREE.CylinderGeometry(0.14, 0.14, 13, 6), post, C.x + Math.sin(t) * 72, 12, Math.cos(t) * 72, this.arena);
       }
     }
     // Sight screens
-    for (const x of [FIELD.cx + 59.6, FIELD.cx - 59.6]) this.add(new THREE.BoxGeometry(0.3, 6, 13), mat(0xfbfaf4), x, 3.2, 0);
+    for (const x of [FIELD.cx + 59.6, FIELD.cx - 59.6]) this.add(new THREE.BoxGeometry(0.3, 6, 13), mat(0xfbfaf4), x, 3.2, 0, this.arena);
 
     const seats = [];
     for (let k = 0; k < TIERS - 1; k++) {
@@ -233,25 +235,58 @@ export class World {
         seats.push([C.x + Math.sin(t) * r, 2.5 + k, Math.cos(t) * r, t]);
       }
     }
-    this.crowd = new Crowd(this.scene, seats, this.uniforms);
+    this.crowd = new Crowd(this.arena, seats, this.uniforms);
   }
 
   surrounds() {
     const leaf = [0x3f7a3a, 0x4c8a3f, 0x5b9446].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+    const trunk = new THREE.CylinderGeometry(0.7, 1, 8, 7), bark = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
     const crown = new THREE.IcosahedronGeometry(1, 1);
     for (let i = 0; i < 70; i++) {
       const t = Math.PI * (0.98 + 1.04 * Math.random()), r = 98 + Math.random() * 40, s = 7 + Math.random() * 6;
       const o = this.add(crown, leaf[i % 3], C.x + Math.cos(t) * r, 11 + Math.random() * 5, Math.sin(t) * r);
       o.scale.set(s, s * 1.25, s); o.rotation.y = i;
+      this.add(trunk, bark, o.position.x, 4, o.position.z);
     }
     const steel = mat(0xb8c3cc), lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
     for (const t of [0.18, 0.4, 0.62, 0.85]) {
       const a = -Math.PI * t, x = C.x + Math.cos(a) * 90, z = Math.sin(a) * 90;
-      this.add(new THREE.CylinderGeometry(0.5, 0.9, 42, 8), steel, x, 21, z);
+      this.add(new THREE.CylinderGeometry(0.5, 0.9, 42, 8), steel, x, 21, z, this.arena);
       const g = new THREE.Group();
       const back = new THREE.Mesh(new THREE.BoxGeometry(11, 7, 0.6), steel); g.add(back);
       for (let i = 0; i < 15; i++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.85, 12), lamp); l.position.set(((i % 5) - 2) * 2.1, (Math.floor(i / 5) - 1) * 2.1, 0.35); g.add(l); }
-      g.position.set(x, 44, z); g.lookAt(C.x, 8, 0); this.scene.add(g);
+      g.position.set(x, 44, z); g.lookAt(C.x, 8, 0); this.arena.add(g);
+    }
+  }
+
+  /** Swap the stadium for the training ground, or back. `alone`: no fielders, so the cage goes up. */
+  practice(on, alone = true) { this.arena.visible = !on; this.cage.visible = on && alone; }
+
+  /** Three lanes side by side, yours nearest: netting on steel posts, a strip and a set of stumps in each. */
+  nets() {
+    const { back, side, front, high } = CAGE, LANES = 3, wide = 5, long = front - back, end = side - (LANES - 1) * wide;
+    const mesh = (w, h) => {
+      const t = canvasTexture(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(20,38,34,.95)'; g.lineWidth = 7; g.strokeRect(0, 0, 64, 64); }, [w / 0.2, h / 0.2]);
+      return new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    };
+    const steel = mat(0xe4eaee, 0.5), pole = new THREE.CylinderGeometry(0.045, 0.045, high, 8);
+    const put = (g, m, x, y, z) => { const o = this.add(g, m, x, y, z, this.cage); o.castShadow = m === steel; return o; };
+    const rail = (len, x, z, along) => { const r = put(new THREE.CylinderGeometry(0.035, 0.035, len, 8), steel, x, high, z); r.rotation[along] = Math.PI / 2; };
+    const walls = mesh(long, high), deep = -side - end;
+    for (let i = 0; i < LANES; i++) {
+      const z = side - i * wide;
+      put(new THREE.PlaneGeometry(long, high), walls, (back + front) / 2, high / 2, z);
+      for (const x of [back, (back + front) / 2, front]) put(pole, steel, x, high / 2, z);
+      rail(long, (back + front) / 2, z, 'z');
+    }
+    put(pole, steel, back, high / 2, -side);
+    put(new THREE.PlaneGeometry(deep, high), mesh(deep, high), back, high / 2, (end - side) / 2).rotation.y = Math.PI / 2;
+    rail(deep, back, (end - side) / 2, 'x');
+    const worn = new THREE.MeshStandardMaterial({ color: 0xcdb07c, roughness: 1 }), wood = mat(0xf0c878, 0.55), stump = new THREE.CylinderGeometry(0.021, 0.021, STUMP_H, 8);
+    for (let i = 0; i < LANES - 1; i++) {
+      const z = side - wide * (i + 0.5), strip = put(new THREE.PlaneGeometry(PITCH + 2, 2.6), worn, PITCH / 2, 0.006, z);
+      strip.rotation.x = -Math.PI / 2; strip.receiveShadow = true;
+      for (const x of [0, PITCH]) for (const dz of [-0.095, 0, 0.095]) put(stump, wood, x, STUMP_H / 2, z + dz).castShadow = true;
     }
   }
 

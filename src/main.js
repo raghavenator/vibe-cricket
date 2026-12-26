@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Match, FIELD, PITCH, CREASE, BALL_R, OVERS, WICKETS } from './sim.js';
+import { Match, FIELD, PITCH, CREASE, BALL_R, OVERS, WICKETS, NETS } from './sim.js';
 import { TEAMS } from './teams.js';
 import { db } from './store.js';
 import { record, resultText } from './season.js';
@@ -199,12 +199,18 @@ function drawYou() {
 function drawHud() {
   drawStrike();
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
+  $('nets').hidden = !match.nets; $('hud').classList.toggle('netted', !!match.nets);
+  $('oversLabel').textContent = match.nets ? 'Balls' : 'Overs'; $('rrLabel').textContent = match.nets ? 'Strike rate' : 'Run rate';
   $('overs').textContent = `${overs(match.balls)} / ${OVERS}`;
   $('rr').textContent = perOver(match.runs, match.balls); const bat = teamAt(match.team);
   const side = match.setup.sides[match.team];
   $('team').innerHTML = `${crest(side)}${bat.name}`; $('main').style.cssText = colors(side); $('bar').style.setProperty('--strap', bat.color);
   $('bestLabel').textContent = match.target ? 'To win' : 'Best';
   $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${OVERS * 6 - match.balls}` : Math.max(db.best, match.runs);
+  if (match.nets) {
+    $('team').textContent = 'Nets'; $('overs').textContent = match.balls; $('rr').textContent = match.balls ? Math.round((match.runs / match.balls) * 100) : 0;
+    $('bestLabel').textContent = 'Longest'; $('best').textContent = `${Math.round(match.longest)} m`;
+  }
   const left = OVERS * 6 - match.balls, runsLeft = match.target - match.runs;
   $('bar').classList.toggle('chase', !!match.target);
   $('need').hidden = !match.target || runsLeft <= 0 || left <= 0;
@@ -244,13 +250,15 @@ function drawMap() {
   g.fillStyle = '#d2b581'; g.fillRect(X(0), Y(0) - 5, PITCH * k, 10);
   const dot = (x, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); };
   for (const f of match.fielders) dot(f.x, f.z, 7, teamAt(1 - match.team).dot);
+  if (match.phase !== 'runup') { const b = match.ball; dot(b.x, b.z, 6, '#fff'); dot(b.x, b.z, 4, '#c4231b'); }
+  if (match.alone) return void dot(1.2, 0, 6, teamAt(0).dot);
   const r = match.runner, k2 = r.done % 2 ? 1 - r.p : r.p, along = lerp(1.2, PITCH - 1.2, k2);
   dot(along, 2, 6, teamAt(match.team).dot); dot(PITCH - along, -2, 6, teamAt(match.team).dot);
-  if (match.phase !== 'runup') { const b = match.ball; dot(b.x, b.z, 6, '#fff'); dot(b.x, b.z, 4, '#c4231b'); }
 }
 
 // --- events from the match ---------------------------------------------------------
 let slow = 0;
+const crowd = (...a) => { if (!match.nets) sound.roar(...a); }; // nobody watches you practise
 function shotRead(h) {
   const deg = (h.loft * 180) / Math.PI;
   const where = deg < 2 ? 'Kept down' : deg < 20 ? 'Flat' : deg < 52 ? 'In the air' : 'Skied it';
@@ -285,6 +293,7 @@ function showBoundary(runs, carry, b) {
 const hideKnock = () => { $('knock').className = ''; };
 const on = {
   newball(e) {
+    if (match.nets) world.practice(true, match.alone);
     following = false; trailPts = []; comet.stop(); world.stumps.forEach((w) => world.resetWicket(w)); drawHud();
     const me = match.card.batters[match.striker];
     if (e.sim) return; // skipping ahead queues these up: only the last one is yours
@@ -295,7 +304,7 @@ const on = {
     } else if (match.freeHit) call('Free hit', "You can't be out on this one", '', 1.6);
     else if (me.you && !me.balls) call(`${me.name} to face`, '', 'small', 1.6);
   },
-  noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); sound.roar(0.4, 1.2); },
+  noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); crowd(0.4, 1.2); },
   safe() { sound.catch(); call('Not out', match.noball ? 'No-ball' : 'Free hit', 'small', 1.6); },
   simball({ who, symbol }) { note('read', `${who}: ${symbol === 'W' ? 'out' : symbol || 'no run'}`, 1400); if (symbol === 'W') showKnock(lastOut(), 0); if (symbol === 'W') sound.groan(); saveLive(); },
   release(e) { hideKnock(); note('speed', `${Math.round(e.kph)} km/h, ${e.name.toLowerCase()}`, 2600); },
@@ -311,18 +320,20 @@ const on = {
   stumps(e) { world.smash(world.stumps[0], e.v); sound.stumps(); slow = 0.7; cam.shake = 1; navigator.vibrate?.([30, 40, 60]); },
   fielded() { sound.catch(); },
   beaten() { sound.catch(); },
-  drop() { sound.catch(); sound.roar(0.5, 1.4); call('Dropped', '', '', 1.1); },
+  drop() { sound.catch(); crowd(0.5, 1.4); call('Dropped', '', '', 1.1); },
   fumble() { sound.catch(); },
-  crowd() { sound.roar(1, 2.6); world.cheer(1.5); },
+  net() { sound.bounce(0.5); },
+  crowd() { crowd(1, 2.6); world.cheer(1.5); },
   run(e) { call(`+${e.n}`, '', '', 0.8); },
   boundary({ runs, carry, who }) {
     showBoundary(runs, carry, match.card.batters.find((b) => b.name === who));
-    if (runs === 6) { sound.roar(1, 3); world.cheer(1.6); }
-    else { sound.roar(0.7, 2.4); world.cheer(0.9); }
+    if (runs === 6) { crowd(1, 3); world.cheer(1.6); }
+    else { crowd(0.7, 2.4); world.cheer(0.9); }
   },
   out({ how, by }) {
     if (how === 'Caught') sound.catch();
     call(how === 'Caught' && by === 'bowler' ? 'Caught & bowled' : how === 'Caught' && by === 'keeper' ? 'Caught behind' : how, '', '', 1.5);
+    if (match.nets) return; // you just carry on
     showKnock(lastOut(), 0.9);
     sound.groan();
   },
@@ -333,8 +344,8 @@ const on = {
 
 // --- playing a match from start to finish --------------------------------------------
 let ctx = null; // what this match belongs to: an exhibition, or { tid, fid } in a tournament
-const freshGround = () => world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); // new signs, and fans in the right colours
-const saveLive = () => db.setLive({ ctx, match: match.save() });
+const freshGround = () => { world.practice(!!match.nets, match.alone); world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); }; // new signs, and fans in the right colours
+const saveLive = () => !match.nets && db.setLive({ ctx, match: match.save() });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function begin(setup, where) {
@@ -351,6 +362,24 @@ function playInnings() {
   setMode('play'); drawHud(); saveLive();
   if (match.target) call(`${match.target} to win`, `${teamAt(1).name} batting`, '', 2);
 }
+/** Straight in to bat. Nothing here touches a saved match, a tournament or your best score. */
+function goNets() {
+  const had = db.nets, keep = Object.fromEntries(Object.entries(NETS).map(([k, all]) => [k, all.includes(had[k]) ? had[k] : all[0]]));
+  drawNets(keep);
+  begin({ sides: [0, 1], you: [true, false], nets: keep }, { kind: 'nets' });
+  call('Training Nets', 'Bat as long as you like', 'small', 1.8);
+}
+const SAY = { any: 'Any', yorker: 'Yorker', full: 'Full', good: 'Good', short: 'Short', fast: 'Fast', medium: 'Medium', spin: 'Spin', true: 'On', false: 'Off' };
+const NAME = { fielders: 'Fielders', bowler: 'Bowler', length: 'Length' };
+function drawNets(now) {
+  $('nets').innerHTML = Object.keys(NETS).map((k) => `<button type="button" data-net="${k}" class="${now[k] === NETS[k][0] ? '' : 'on'}" title="${NAME[k]} (${NAME[k][0]})"><small>${NAME[k]}</small><b>${SAY[now[k]]}</b></button>`).join('');
+}
+function turnNet(k) {
+  const all = NETS[k];
+  match.setNets({ [k]: all[(all.indexOf(match.nets[k]) + 1) % all.length] });
+  db.nets = match.nets; sound.click(); drawNets(match.nets);
+}
+$('nets').onclick = (e) => { const b = e.target.closest('[data-net]'); if (b) turnNet(b.dataset.net); };
 function resumeSaved() {
   sound.start(); sound.click();
   ctx = db.live.ctx;
@@ -408,8 +437,8 @@ function setMode(m) {
   document.body.classList.toggle('ended', m === 'end');
 }
 const dress = (t) => batter.setKit(TEAMS[t].kit);
-const menu = createMenu({ db, begin, resume: resumeSaved, dress });
-const toMenu = (screen, arg) => { match.events.length = 0; $('call').className = ''; following = false; setMode('start'); menu.go(screen, arg); };
+const menu = createMenu({ db, begin, nets: goNets, resume: resumeSaved, dress });
+const toMenu = (screen, arg) => { if (match.nets) { match.reset(); freshGround(); dressTeams(); } match.events.length = 0; $('call').className = ''; following = false; setMode('start'); menu.go(screen, arg); };
 $('again').onclick = () => {
   if (!match.result) { sound.start(); sound.click(); match.events.length = 0; match.startChase(); playInnings(); }
   else if (ctx.tid) toMenu('tournament', ctx.tid);
@@ -418,7 +447,17 @@ $('again').onclick = () => {
 $('toMenu').onclick = () => toMenu('home');
 $('leave').onclick = () => { sound.start(); toMenu('home'); };
 $('skip').onclick = () => { match.skip(); $('skip').blur(); };
-const pause = () => { if (mode === 'play') { showScores($('paused'), match.setup.sides, [...match.scores, match]); setMode('paused'); sound.suspend(); } };
+/** How the session is going, in place of a scorecard. */
+function showSession() {
+  const cells = [['Runs', match.runs], ['Balls', match.balls], ['Strike rate', match.balls ? Math.round((match.runs / match.balls) * 100) : '-'], ['Fours', match.fours], ['Sixes', match.sixes], ['Times out', match.wickets], ['Longest six', match.longest ? `${Math.round(match.longest)} m` : '-']];
+  $('paused').querySelector('.tabs').hidden = true;
+  $('paused').querySelector('.scroll').innerHTML = `<dl class="stats" style="${colors(0)}">${cells.map(([k, v]) => `<div class="${k === 'Runs' ? 'key' : ''}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+}
+$('fresh').onclick = () => { begin(match.setup, ctx); $('fresh').blur(); };
+const pause = () => { if (mode === 'play') {
+  $('pausedTitle').textContent = match.nets ? 'Training Nets' : 'Drinks break'; $('fresh').hidden = !match.nets; $('leave').textContent = match.nets ? 'Main menu' : 'Save and exit to main menu';
+  if (match.nets) showSession(); else showScores($('paused'), match.setup.sides, [...match.scores, match]);
+  setMode('paused'); sound.suspend(); } };
 const resume = () => { sound.start(); setMode('play'); };
 $('pause').onclick = pause; $('resume').onclick = resume;
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').title = sound.muted ? 'Sound on (M)' : 'Mute (M)'; $('mute').setAttribute('aria-pressed', sound.muted); };
@@ -427,6 +466,8 @@ window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape' || e.key === 'p') { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
   if (e.key === 'm') $('mute').click();
+  const k = match.nets && mode === 'play' && !e.repeat && { f: 'fielders', b: 'bowler', l: 'length' }[e.key.toLowerCase()];
+  if (k) turnNet(k);
 });
 
 window.addEventListener('resize', () => { if (mode === 'paused') renderer.render(scene, camera); }); // resizing wipes the picture
@@ -482,6 +523,8 @@ function drawPeople(dt) {
     setPose(fig, p, name, dt);
   });
 
+  for (const fig of fieldFigs.slice(match.fielders.length)) { fig.group.visible = false; fig.lastPose = null; }
+
   const r = match.runner, running = live && (r.active || r.done);
   const n = r.done, prog = r.active ? r.p : 0, out = n % 2 === 0;
   const A = 1.0, B = PITCH - 1.0, along = out ? prog : 1 - prog;
@@ -500,7 +543,9 @@ function drawPeople(dt) {
   }
   onScreen(batter, running ? lerp(A, B, along) : 1, 0);
   onScreen(partner, running ? partnerX : PITCH - 1.7, -1.9);
-  if (onScreen(umpire, PITCH + 2.4, -0.45)) setPose(umpire, umpirePose(PITCH + 2.4, -0.45, match.phase === 'dead' ? (match.noball && match.last < 4 ? 'N' : match.last) : null, match.phase === 'dead' ? 2.4 - match.deadT + 0.3 : 0), 'ump', dt);
+  if (match.alone) partner.group.visible = false;
+  if (match.nets) umpire.group.visible = false;
+  else if (onScreen(umpire, PITCH + 2.4, -0.45)) setPose(umpire, umpirePose(PITCH + 2.4, -0.45, match.phase === 'dead' ? (match.noball && match.last < 4 ? 'N' : match.last) : null, match.phase === 'dead' ? 2.4 - match.deadT + 0.3 : 0), 'ump', dt);
 }
 
 function drawBall(dt) {
