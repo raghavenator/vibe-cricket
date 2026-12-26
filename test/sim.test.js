@@ -165,6 +165,26 @@ test('a misfield with time for a run is a run', () => {
   assert.ok(refused <= chances * 0.05, `${refused} of ${chances} refused`);
 });
 
+test('the bowler and keeper keep hold of the ball unless a run is close, and it never hangs in the air', () => {
+  let kept = 0, threw = 0, field = 0;
+  for (let s = 1; s <= 60; s++) {
+    const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.3 + (s % 7) * 0.1, err: 0.12, power: 4 + (s % 6), lead: 0.1 + (s % 5) * 0.05 });
+    let had = null, still = 0, y = 0;
+    for (let i = 0; i < 60000 && m.phase !== 'over'; i++) {
+      bot.tick(); m.update(m.timeScale / 60);
+      const b = m.ball, g = m.fielded;
+      if (m.phase === 'play' && g && b.held) had = { role: b.held.role, running: m.runner.active };
+      if (had && (g?.from || m.phase === 'dead')) {
+        if (had.role === 'field') field++; else if (g?.from) { threw++; assert.ok(had.running, `${had.role} threw with nobody running`); } else kept++;
+        had = null;
+      }
+      still = m.phase !== 'runup' && !b.held && !b.stuck && b.y > 0.1 && b.y === y ? still + 1 : 0; y = b.y;
+      assert.ok(still < 5, `ball hanging at ${b.y}`);
+    }
+  }
+  assert.ok(kept > 100 && field > 100, `${kept} kept, ${threw} threw, ${field} from the field`);
+});
+
 test('a full toss over the waist is a no-ball: one extra, bowled again, no wicket, then a free hit', () => {
   let calls = 0, live = 0;
   for (let s = 1; s <= 25; s++) {

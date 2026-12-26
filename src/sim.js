@@ -667,6 +667,15 @@ export class Match {
       g.t += dt;
       // No run-outs, so a fielder who would beat the runner holds on to it for a moment.
       const running = this.runner.active ? (1 - this.runner.p) * (this.misfield ? HURRY : RUN_TIME) : 0;
+      if (g.t > 0.45 && b.held && g.keep === undefined) {
+        // The bowler and keeper just hang on to it, unless there is a runner they might nearly beat.
+        const gap = running - (this.throwTime(b.held) - 0.5);
+        g.keep = b.held.role !== 'field' && !(this.runner.active && Math.abs(gap) < 0.4);
+      }
+      if (g.keep) {
+        if (g.t > 0.6 && !this.runner.active) this.finish(this.runner.done, 0.9);
+        return;
+      }
       if (g.t > 0.45 && b.held && this.throwTime(b.held) - 0.5 > running - 0.35) {
         g.t = 0.45;
         const f = b.held;
@@ -674,13 +683,18 @@ export class Match {
         b.held = null; f.state = 'throw'; f.t = 0;
         g.dur = Math.max(0.12, hyp(f.x - g.from.tx, f.z) / 26);
       }
-      if (g.from) {
+      if (g.home) stepBall(b, dt);
+      else if (g.from) {
         const k = Math.min(1, (g.t - 0.45) / g.dur);
         b.x = g.from.x + (g.from.tx - g.from.x) * k;
         b.z = g.from.z * (1 - k);
         b.y = 1.8 + (0.8 - 1.8) * k + Math.sin(Math.PI * k) * g.dur * 1.6;
-        if (k >= 1 && !this.runner.active) { b.stuck = true; this.finish(this.runner.done, 0.9); }
+        if (k >= 1) { // it drops by the stumps, rather than hanging in the air
+          g.home = true; b.rolling = false; b.vy = 0;
+          b.vx = Math.sign(g.from.tx - g.from.x) * 1.2; b.vz = -Math.sign(g.from.z) * 1.2;
+        }
       }
+      if (g.home && !this.runner.active) this.finish(this.runner.done, 0.9);
       return;
     }
     if (stepBall(b, dt)) {

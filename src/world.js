@@ -125,18 +125,35 @@ export class World {
   }
 
   rope() {
-    const twist = canvasTexture(64, 64, (g) => {
-      g.fillStyle = '#fbf3dc'; g.fillRect(0, 0, 64, 64);
-      g.strokeStyle = '#b99a63'; g.lineWidth = 9;
-      for (let i = -64; i <= 64; i += 32) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); }
-    }, [620, 1]);
-    const r = this.add(new THREE.TorusGeometry(FIELD.r, 0.15, 10, 320), new THREE.MeshStandardMaterial({ map: twist, roughness: 0.9 }), C.x, 0.13, 0);
+    // Three strands laid in a twist, each one rounded and made of finer yarns twisted the other way.
+    const lay = (w, h, shade) => {
+      const px = new ImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const u = x / w, v = y / h, across = ((u + v) * 3) % 1, round = Math.sin(Math.PI * across) ** 0.6, yarn = 0.5 + 0.5 * Math.sin((u * 9 - v * 6) * Math.PI * 2);
+        const c = shade(round, yarn), i = (y * w + x) * 4;
+        px.data[i] = c[0]; px.data[i + 1] = c[1]; px.data[i + 2] = c[2]; px.data[i + 3] = 255;
+      }
+      return px;
+    };
+    const turns = [Math.round((2 * Math.PI * FIELD.r) / 0.95), 1];
+    const strands = canvasTexture(128, 128, (g, w, h) => g.putImageData(lay(w, h, (r, y) => { const k = 0.38 + 0.56 * r + 0.06 * y; return [255 * k, 246 * k, 222 * k * (0.9 + 0.1 * r)]; }), 0, 0), turns);
+    const relief = canvasTexture(128, 128, (g, w, h) => g.putImageData(lay(w, h, (r, y) => { const k = 255 * (0.85 * r + 0.15 * y); return [k, k, k]; }), 0, 0), turns);
+    relief.colorSpace = THREE.NoColorSpace;
+    const r = this.add(new THREE.TorusGeometry(FIELD.r, 0.19, 12, 360), new THREE.MeshStandardMaterial({ map: strands, bumpMap: relief, bumpScale: 3, roughness: 0.85 }), C.x, 0.17, 0);
     r.rotation.x = Math.PI / 2; r.castShadow = r.receiveShadow = true;
+
+    // Padded wedges behind it, in the two sides' colours.
+    this.pads = canvasTexture(1024, 64, () => {}, [36, 1]);
+    const at = FIELD.r + 0.32, wedge = new THREE.LatheGeometry([[at, 0], [at + 0.3, 0.47], [at + 0.42, 0.47], [at + 0.7, 0]].map((p) => new THREE.Vector2(...p)), 216);
+    const uv = wedge.attributes.uv; // the front face gets the whole picture, the rest its top edge
+    for (let i = 0; i < uv.count; i++) uv.setY(i, i % 4 === 0 ? 0 : 1);
+    const pad = this.add(wedge, new THREE.MeshStandardMaterial({ map: this.pads, roughness: 0.7, side: THREE.DoubleSide }), C.x, 0, 0);
+    pad.castShadow = pad.receiveShadow = true;
 
     // Sixteen boards: eight on each half of the ground, three times round.
     this.boards = [0, 1].map((half) => {
-      const board = canvasTexture(4096, 64, () => {}, [-3, 1]);
-      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 0.95, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.48, 0);
+      const board = canvasTexture(4096, 96, () => {}, [-3, 1]);
+      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 1.42, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.71, 0);
       b.receiveShadow = true;
       return board;
     });
@@ -152,11 +169,24 @@ export class World {
         const [bg, fg] = PAINT[i % 4];
         g.fillStyle = bg; g.fillRect((i * w) / 8, 0, w / 8, h);
         g.fillStyle = fg; g.font = '800 46px "Bahnschrift","Arial Narrow",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(text, ((i + 0.5) * w) / 8, h / 2 + 3, w / 8 - 28);
+        g.fillText(text, ((i + 0.5) * w) / 8, 35, w / 8 - 28); // high up, clear of the pads in front
       });
       board.needsUpdate = true;
     });
     this.crowd.support(colors);
+    this.paintPads(colors);
+  }
+
+  /** Four pads to a picture: one for each side, with a white one in between. */
+  paintPads(colors) {
+    const { width: w, height: h } = this.pads.image, g = this.pads.image.getContext('2d'), n = w / 4;
+    [colors[0], '#fff8e6', colors[1], '#fff8e6'].forEach((color, i) => {
+      g.fillStyle = new THREE.Color(color).getStyle(); g.fillRect(i * n, 0, n, h);
+      g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(i * n, 0, n, 7);
+      g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(i * n, h - 9, n, 9);
+      g.fillStyle = 'rgba(10,20,40,.75)'; g.fillRect(i * n, 0, 4, h);
+    });
+    this.pads.needsUpdate = true;
   }
 
   stands() {

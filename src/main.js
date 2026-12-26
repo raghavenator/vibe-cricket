@@ -508,6 +508,7 @@ function drawBall(dt) {
   let x = b.x, y = b.y, z = b.z;
   if (held?.lastPose && b.held.state !== 'celebrate') { const h = held.lastPose.hands[1]; ({ x, y, z } = h); if (match.phase !== 'runup') ({ x, y, z } = held.lastPose.hands[0].clone().lerp(h, 0.5)); }
   ball.position.set(x, y, z);
+  ball.visible = !held || !!held.lastPose; // whoever has it is out of shot, so the ball is too
   const dist = camera.position.distanceTo(ball.position), small = held ? 0.05 : Math.max(BALL_R, Math.min(following ? 1 : 0.1, dist * 0.0052 * (camera.fov / 32)));
   ball.scale.setScalar(small);
   ball.rotation.z += dt * 14; ball.rotation.x += dt * 5;
