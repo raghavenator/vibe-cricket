@@ -176,7 +176,7 @@ export function createMenu({ db, begin, nets, resume, dress }) {
   const bubbles = (t, team, pad = false) => {
     const f = form(t, team); if (!f.length && !pad) return '';
     const gaps = pad ? '<i></i>'.repeat(5 - f.length) : '';
-    return `<span class="form" role="img" aria-label="${f.length ? `Recent results, latest last: ${f.map((r) => RESULT[r]).join(', ')}` : 'No results yet'}">${gaps}${f.map((r) => `<i class="${r}">${r}</i>`).join('')}</span>`;
+    return `<span class="form" role="img" aria-label="${f.length ? `Recent results, latest last: ${f.map((r) => RESULT[r]).join(', ')}` : 'No results yet'}">${gaps}${f.map((r) => `<i class="${r}"><span class="mark">${r}</span></i>`).join('')}</span>`;
   };
   const ROUTE = {
     'Qualifier 1': '1st v 2nd. Win and you are in the final, lose and you play qualifier 2.',

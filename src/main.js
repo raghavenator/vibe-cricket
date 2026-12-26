@@ -225,7 +225,7 @@ function drawHud() {
   }).join('');
   $('balls').innerHTML = Array.from({ length: Math.max(6, match.overLog.length + (match.freeHit ? 1 : 0)) }, (_, i) => {
     const s = match.overLog[i];
-    return s === undefined ? '<li></li>' : `<li class="${CLASS[s] || (String(s)[0] === 'N' ? 'no' : 'run')}">${s === 0 ? '·' : s}</li>`;
+    return s === undefined ? '<li></li>' : `<li class="${CLASS[s] || (String(s)[0] === 'N' ? 'no' : 'run')}"><span class="mark">${s === 0 ? '·' : s}</span></li>`;
   }).join('');
 }
 function call(text, sub = '', cls = '', hold = 1.6) {
