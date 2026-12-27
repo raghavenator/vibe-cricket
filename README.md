@@ -6,10 +6,11 @@ A side-on cricket batting game for the browser. Your mouse, or your finger, is t
 
 ## Ways to play
 
-Eight teams of six (Blue, Coral, Gold, Purple, Teal, Black, White, Pink), five overs and five wickets a side.
+Eight teams of six (Blue, Coral, Gold, Purple, Teal, Black, White, Pink), five overs and five wickets a side, apart from the longer solo matches.
 
 - **Training Nets**: one click and you are batting. No overs, no innings, nothing saved over. Switch fielders on or off, and pick the bowler and the length, while you play (`F`, `B`, `L`).
 - **Exhibition**: any two teams. Bat for both, or for one and let the other be simulated.
+- **Solo Exhibition**: one match as one batter. Give a name, a batting position and a length, and you are dropped into two made-up teams with a coin toss. Five overs is six a side; ten overs and Test matches are eleven a side (still six in the field). You bat once an innings and the rest is simulated. Tests have two innings each, declarations, follow-ons (200 behind) and draws.
 - **Tournaments**: a league or a league with playoffs for three to eight teams, or a knockout cup for four or eight. Pick who you bat for; play or simulate the rest. Every batter's and bowler's figures are kept, and each team's last five results show as recent form. Playoffs work like the IPL: 1st v 2nd for a place in the final, 3rd v 4th to stay in, then the loser of the first plays the winner of the second. With three teams, the top two play a final.
 - **Career**: create one batter and enter tournaments with a team. You only face your own balls, and once you are out the innings is simulated. Stats are kept per tournament and overall.
 
@@ -37,6 +38,7 @@ Keys: `P` or `Esc` to pause, `M` to mute.
 | Bowling speeds | 78 to 147 km/h | the same, with time slowed during the delivery |
 | Ball | 3.6 cm radius | 6.5 cm, so you can see it |
 | Full toss over the waist | no-ball, then a free hit | the same |
+| A day of Test cricket | 90 overs | 70, so that about one Test in six is still drawn |
 | LBW, run-outs, wides | yes | no |
 
 ## Run it locally

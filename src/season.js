@@ -7,7 +7,7 @@ export const KINDS = {
 };
 export const uid = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-export const resultText = (sides, r) => (r.winner === null ? 'Match tied' : `${TEAMS[sides[r.winner]].name} win by ${plural(r.by, r.unit)}`);
+export const resultText = (sides, r) => (r.drawn ? 'Match drawn' : r.winner === null ? 'Match tied' : r.innings ? `${TEAMS[sides[r.winner]].name} win by an innings and ${plural(r.by, r.unit)}` : `${TEAMS[sides[r.winner]].name} win by ${plural(r.by, r.unit)}`);
 
 function shuffle(a, rng) {
   a = [...a];
@@ -96,7 +96,7 @@ export function simulate(t, f, rng = Math.random) {
   const m = new Match(rng);
   m.reset({ ...setupFor(t, f), you: [false, false], career: null });
   if (t.career && f.sides.includes(t.career.team)) throw new Error('that one is yours to play');
-  m.skip(); m.startChase(); m.skip();
+  m.skip(); m.startNext(); m.skip();
   return record(t, f, m.scores, m.result, rng);
 }
 

@@ -18,6 +18,17 @@ export const BAT = { sweet: 0.56, toe: 0.84, half: 0.035 };
 export const RELEASE = { x: 18.75, y: 2.05, z: 0.55 };
 export const WICKETS = 5;
 export const OVERS = 5;
+/**
+ * five: the usual game, six a side. ten: eleven a side. test: eleven a side, two innings each over five days.
+ * A real day is 90 overs, but this game moves faster. At 70, about one simulated Test in six is drawn, much like the real thing.
+ */
+export const FORMATS = {
+  five: { label: '5 overs', size: 6, overs: 5 },
+  ten: { label: '10 overs', size: 11, overs: 10 },
+  test: { label: 'Test match', size: 11, days: 5, perDay: 70 },
+};
+const CHANGE = 12; // balls lost from the day between innings in a Test
+const FOLLOW_ON = 200;
 export const WAIST = 1.0; // a full toss above this at the crease is a no-ball
 
 const G = 9.81;
@@ -40,7 +51,7 @@ const SWING = {
   hold: 520, holdX: 0.36, holdY: -0.11, // where the arms like to carry the hands, from the shoulder
 };
 const SWING_MIN = -240, SWING_MAX = 80;
-const SAVED = ['team', 'target', 'scores', 'result', 'runs', 'balls', 'wickets', 'fours', 'sixes', 'longest', 'extras', 'freeHit', 'overLog', 'history', 'card', 'striker', 'partner'];
+const SAVED = ['team', 'target', 'scores', 'result', 'runs', 'balls', 'wickets', 'fours', 'sixes', 'longest', 'extras', 'freeHit', 'overLog', 'history', 'card', 'striker', 'partner', 'spent', 'day'];
 const POWER_SCALE = 0.29; // lower hits harder
 const DEG = Math.PI / 180;
 
@@ -116,19 +127,61 @@ export class Match {
 
   /**
    * A new match. sides: which two teams, batting first then second. you: which of them you bat for.
+   * squads: both sides in batting order, when they are made up for the day (the career batter is already in there).
    * career: { side, name, pos } when you play as a single batter; everyone else is simulated.
    */
-  reset({ sides = [0, 1], you = [true, true], career = null, nets = null } = {}) {
-    this.setup = { sides, you, career, ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
-    this.squads = sides.map((t, i) => squadFor(t, career?.side === i ? career : null));
-    this.team = 0; this.target = null; this.scores = []; this.result = null;
+  reset({ sides = [0, 1], you = [true, true], career = null, nets = null, format = 'five', squads = null } = {}) {
+    this.setup = { sides, you, career, ...(format !== 'five' && { format }), ...(squads && { squads }), ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
+    this.squads = squads || sides.map((t, i) => squadFor(t, career?.side === i ? career : null));
+    this.team = 0; this.target = null; this.scores = []; this.result = null; this.spent = 0; this.day = 1;
     this.startInnings();
   }
 
-  startChase() {
-    this.team = 1;
-    this.target = this.scores[0].runs + 1;
+  /** On to the next innings: the chase, or whichever one is due in a Test. */
+  startNext() {
+    const { team, target } = this.decide();
+    this.team = team; this.target = target;
     this.startInnings();
+  }
+
+  get format() { return FORMATS[this.setup.format || 'five']; }
+  get isTest() { return this.setup.format === 'test'; }
+  /** Wickets that end an innings. */
+  get allOut() { return this.squads[this.team].length - 1; }
+  /** Balls left: in the innings, or in the whole match for a Test. */
+  get left() { const f = this.format; return f.overs ? f.overs * 6 - this.balls : f.days * f.perDay * 6 - this.spent - this.balls; }
+  /** Overs left in today's play. */
+  get today() { return Math.max(0, Math.ceil((this.day * this.format.perDay * 6 - this.spent - this.balls) / 6)); }
+  /** Runs a side has made in its finished innings. */
+  total(team) { return this.scores.reduce((n, s) => n + (s.team === team ? s.runs : 0), 0); }
+  /** How far the batting side is ahead over the match so far. Negative when behind. */
+  get lead() { return this.total(this.team) + this.runs - this.total(1 - this.team); }
+
+  /** With an innings just finished: either { result }, or who bats next and what they need. */
+  decide() {
+    const s = this.scores, n = s.length, last = s[n - 1], a = last.team, ahead = this.total(a) - this.total(1 - a);
+    const chased = () => {
+      if (ahead > 0) return { result: { winner: a, by: last.all - last.wickets, unit: 'wicket' } };
+      if (this.isTest && last.wickets < last.all) return { result: { winner: null, drawn: true } };
+      return { result: ahead ? { winner: 1 - a, by: -ahead, unit: 'run' } : { winner: null } };
+    };
+    if (n === (this.isTest ? 4 : 2)) return chased();
+    if (!this.isTest) return { team: 1, target: ahead + 1 };
+    if (n === 3 && last.wickets >= last.all && ahead < 0) return { result: { winner: 1 - a, by: -ahead, unit: 'run', innings: true } };
+    if (this.spent >= this.format.days * this.format.perDay * 6) return { result: { winner: null, drawn: true } };
+    if (n === 1) return { team: 1, target: null };
+    if (n === 2) return ahead <= -FOLLOW_ON ? { team: a, target: null, followOn: true } : { team: 1 - a, target: null };
+    return { team: 1 - a, target: ahead + 1 };
+  }
+
+  /** Has the captain seen enough? Only between overs, and with more patience while you are at the crease. */
+  declares() {
+    if (!this.isTest || this.target !== null || this.freeHit || this.balls % 6) return false;
+    const me = this.card.batters.find((b) => b.you && b.in && !b.out), more = me ? 100 : 0, n = this.scores.length, left = this.left / 6;
+    if (me && me.runs % 100 >= 80) return false; // nobody declares on you in the nineties
+    if (n === 0) return this.runs >= 500 + more;
+    if (n === 1) return this.runs >= 450 + more && this.lead >= 200;
+    return left >= 12 && this.lead >= Math.min(500, Math.max(230, left * 3.5 + 30)) + more;
   }
 
   get nets() { return this.setup.nets || null; }
@@ -136,8 +189,12 @@ export class Match {
   get alone() { return !!this.nets && !this.nets.fielders; }
   /** Change what the nets throw at you. A bowler still running in starts again; otherwise it waits for the next ball. */
   setNets(change) { Object.assign(this.nets, change); if (this.phase === 'runup') this.nextBall(); }
-  /** How hard the bowling is trying. It builds through a match, and stays put in the nets. */
-  get level() { return this.nets ? 1 : this.over; }
+  /** How hard the bowling is trying. It builds through an innings, and stays put in the nets. */
+  get level() {
+    if (this.nets) return 1;
+    if (this.isTest) return Math.min(3, this.card.batters[this.striker].balls / 40); // they work you out as you settle in
+    return this.over * OVERS / this.format.overs;
+  }
 
   /** Do you have any batting to do in this innings? */
   plays(side = this.team) { const { you, career } = this.setup; return career ? career.side === side : you[side]; }
@@ -152,7 +209,8 @@ export class Match {
   }
   load(s) {
     this.reset(s.setup);
-    for (const k of SAVED) this[k] = s[k];
+    for (const k of SAVED) if (k in s) this[k] = s[k]; // games saved by older versions lack a few
+    this.scores.forEach((t, i) => { t.team ??= i; t.all ??= WICKETS; });
     this.events.length = 0;
     if (s.closed) this.phase = 'over'; else if (this.balls) this.advance(); else this.nextBall();
   }
@@ -162,16 +220,16 @@ export class Match {
   closeInnings() {
     this.phase = 'over';
     const { runs, balls, wickets, fours, sixes, longest, extras, card } = this;
-    this.scores.push({ runs, balls, wickets, fours, sixes, longest, extras, card });
-    if (this.team === 0) { this.emit('break'); return; }
-    const margin = this.target - 1 - runs;
-    this.result = this.won ? { winner: 1, by: WICKETS - wickets, unit: 'wicket' }
-      : margin ? { winner: 0, by: margin, unit: 'run' } : { winner: null };
-    this.emit('gameover');
+    const all = this.allOut, declared = wickets < all && !this.won && this.left > 0;
+    this.scores.push({ team: this.team, runs, balls, wickets, all, ...(declared && { declared }), fours, sixes, longest, extras, card });
+    this.spent += balls + (this.isTest ? CHANGE : 0);
+    this.result = this.decide().result || null;
+    this.emit(this.result ? 'gameover' : 'break');
   }
 
   startInnings() {
     this.runs = 0; this.balls = 0; this.wickets = 0;
+    if (this.isTest) this.day = this.dayNow;
     this.fours = 0; this.sixes = 0; this.longest = 0; this.extras = 0; this.freeHit = false;
     this.overLog = [];
     this.history = []; this.last = null; this.sim = this.back = this.held = false;
@@ -188,6 +246,10 @@ export class Match {
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   rand(a, b) { return a + (b - a) * this.rng(); }
+  /** The day of a Test the next ball belongs to. */
+  get dayNow() { const { days, perDay } = this.format; return Math.min(days, 1 + Math.floor((this.spent + this.balls) / (perDay * 6))); }
+  /** Between innings: the day the next one starts on. */
+  get dayNext() { const { days, perDay } = this.format; return Math.min(days, 1 + Math.floor(this.spent / (perDay * 6))); }
   get over() { return Math.floor(this.balls / 6); }
 
   /** How fast game time runs. The delivery is slowed so real speeds are playable. */
@@ -200,13 +262,14 @@ export class Match {
   nextBall() {
     const newOver = this.balls % 6 === 0 && !this.freeHit; // a free hit follows a no-ball, so the over is still going
     if (newOver) this.overLog = [];
+    const side = this.squads[1 - this.team], turn = side.length > 6 && this.turn(side); // six in the field, however many bat
     const want = this.nets?.bowler;
-    this.kind = !want ? ROTATION[this.over % ROTATION.length] : want === 'any' ? ROTATION[Math.floor(this.rng() * 3)] : want;
+    this.kind = turn ? turn.kind : !want ? ROTATION[this.over % ROTATION.length] : want === 'any' ? ROTATION[Math.floor(this.rng() * 3)] : want;
     this.type = BOWLERS[this.kind];
     const f = FIELDS[this.over % FIELDS.length];
     this.phase = 'runup';
     this.bowlT = -this.type.runTime - 0.5;
-    const side = this.squads[1 - this.team], bowler = side.find((q) => q.kind === this.kind), keeper = side.find((q) => q.keeper);
+    const bowler = turn || side.find((q) => q.kind === this.kind), keeper = side.find((q) => q.keeper);
     const names = [bowler, keeper, ...side.filter((q) => q !== bowler && q !== keeper)].map((q) => q.name);
     this.bowler = bowler.name; this.bowlSkill = bowler.bowl;
     this.fielders = [
@@ -221,17 +284,23 @@ export class Match {
     this.ball = { x: RELEASE.x, y: RELEASE.y, z: RELEASE.z, vx: 0, vy: 0, vz: 0, held: this.fielders[0] };
     this.hit = null; this.fielded = null; this.bowled = false;
     this.bat.cool = 0;
-    this.delivery = this.makeDelivery();
-    this.noball = this.tooHigh(); this.called = false;
     // Balls you don't face are played out on the scoreboard: steadily while you wait
     // at the other end, quickly before you come in or once you are out.
     const pause = this.sim && this.last === 'W' && !this.held; // a live wicket has had its pause already
     const watching = this.sim; this.held = false;
     this.sim = !this.mine;
+    this.delivery = this.sim ? null : this.makeDelivery();
+    this.noball = !this.sim && this.tooHigh(); this.called = false;
     this.back = watching && !this.sim; // your turn again: the bowler waits while you get set
     if (this.back) this.bowlT -= 1.7;
-    this.simT = pause ? 2.8 : this.card.batters[this.partner].you ? 0.9 : 0.22; // time to read a wicket
+    this.simT = pause ? 2.8 : this.card.batters[this.partner].you ? (this.isTest ? 0.5 : 0.9) : this.isTest ? 0.1 : 0.22; // time to read a wicket
     this.emit('newball', { newOver, sim: this.sim });
+  }
+
+  /** Whose over it is with five bowlers to share the work. In a Test they bowl in pairs, five overs each, then rest. */
+  turn(side) {
+    const five = side.filter((q) => q.kind).reverse(), n = this.over; // the quicks bat last and bowl first
+    return five[(this.isTest ? Math.floor(n / 10) * 2 + (n % 2) : n) % five.length];
   }
 
   /** Does this ball reach the batter above the waist without bouncing? */
@@ -524,7 +593,7 @@ export class Match {
       bat.out = this.howOut;
       c.falls.push({ wicket: this.wickets, runs: this.runs, name: bat.name, balls: this.balls });
       const next = this.wickets + 1;
-      if (next < c.batters.length && this.balls < OVERS * 6) { this.striker = next; c.batters[next].in = true; }
+      if (next < c.batters.length && this.left > 0) { this.striker = next; c.batters[next].in = true; }
     } else if (runs % 2) this.changeEnds();
     if (this.balls % 6 === 0 && !this.noball) this.changeEnds();
   }
@@ -565,7 +634,11 @@ export class Match {
   /** Next ball, or the end of the innings. */
   advance() {
     if (this.nets) this.nextBall();
-    else if (this.wickets >= WICKETS || this.won || this.balls >= OVERS * 6) this.closeInnings(); else this.nextBall();
+    else if (this.wickets >= this.allOut || this.won || this.left <= 0 || this.declares()) this.closeInnings();
+    else {
+      if (this.isTest && this.balls % 6 === 0 && this.dayNow > this.day) { this.emit('stumpsDrawn', { day: this.day }); this.day = this.dayNow; }
+      this.nextBall();
+    }
   }
 
   // --- simulated balls -------------------------------------------------------------
@@ -576,29 +649,45 @@ export class Match {
    */
   simBall(watched = false) {
     const inside = this.card.batters[this.partner].you;
-    const left = OVERS * 6 - this.balls, bat = this.squads[this.team][this.striker];
-    const push = this.target ? clamp(((this.target - this.runs) / left - 0.8) / 1.4, 0.1, 1) : clamp(0.4 + this.over * 0.12 - this.wickets * 0.05, 0.2, 0.9);
+    const left = this.left, bat = this.squads[this.team][this.striker], part = this.balls / 6 | 0;
+    const push = this.target ? clamp(((this.target - this.runs) / left - 0.8) / 1.4, 0.1, 1) : clamp(0.4 + part * 0.6 / this.format.overs - this.wickets * 0.25 / this.allOut, 0.2, 0.9);
     const edge = bat.bat - this.bowlSkill, who = bat.name;
-    const odds = [['W', 0.045 + 0.075 * push - 0.06 * edge], [6, 0.03 + 0.12 * push + 0.05 * edge], [4, 0.09 + 0.1 * push + 0.07 * edge], [3, 0.01], [2, 0.08], [1, 0.36 - 0.08 * push]];
+    const odds = this.isTest ? this.testOdds(edge) : [['W', 0.045 + 0.075 * push - 0.06 * edge], [6, 0.03 + 0.12 * push + 0.05 * edge], [4, 0.09 + 0.1 * push + 0.07 * edge], [3, 0.01], [2, 0.08], [1, 0.36 - 0.08 * push]];
     this.noball = this.rng() < 0.012;
     let roll = this.rng(), symbol = 0;
     for (const [s, p] of odds) { if (roll < p) { symbol = s; break; } roll -= Math.max(0, p); }
     if (symbol === 'W' && this.safe) symbol = 0;
     if (symbol === 'W') {
-      const f = this.fielders[Math.floor(this.rng() * this.fielders.length)];
-      this.howOut = this.rng() < 0.3 ? `b ${this.bowler}` : f.role === 'bowler' ? `c & b ${this.bowler}` : `c ${f.name} b ${this.bowler}`;
+      const side = this.squads[1 - this.team], f = side[Math.floor(this.rng() * side.length)].name;
+      this.howOut = this.rng() < 0.3 ? `b ${this.bowler}` : f === this.bowler ? `c & b ${this.bowler}` : `c ${f} b ${this.bowler}`;
     } else if (symbol === 4) this.fours++;
     else if (symbol === 6) { this.sixes++; this.longest = Math.max(this.longest, this.rand(66, 92)); }
     this.finish(symbol, 0);
     this.emit('simball', { who, symbol });
-    const done = (this.balls % 6 === 0 && !this.freeHit) || this.wickets >= WICKETS || this.won;
-    if (watched && done) { this.deadT = symbol === 'W' ? 2.8 : inside ? 1.8 : 0.9; this.held = true; } else this.advance();
+    const done = (this.balls % 6 === 0 && !this.freeHit) || this.wickets >= this.allOut || this.won;
+    if (watched && done) { this.deadT = symbol === 'W' ? 2.8 : (inside ? 1.8 : 0.9) * (this.isTest ? 0.5 : 1); this.held = true; } else this.advance();
+  }
+
+  /** Test batting: about three an over, a wicket every ten or so. They hurry with a target or a declaration in sight, and shut up shop when it is out of reach. */
+  testOdds(edge) {
+    let go = 0;
+    if (this.target !== null) {
+      const rate = (this.target - this.runs) / this.left * 6;
+      go = rate > 8 || rate > 7.5 - this.wickets * 0.45 ? -1 : clamp((rate - 3) / 4, 0, 1);
+    } else if (this.scores.length === 2 && this.lead > 180) go = 0.6;
+    const k = go < 0 ? 0.5 : 1 + 0.8 * go, hit = 1 + 0.5 * edge;
+    return [['W', clamp(0.0195 - 0.046 * edge, 0.006, 0.08) * (go < 0 ? 0.75 : 1 + 1.3 * go)],
+      [6, (0.004 + 0.02 * Math.max(0, go)) * hit], [4, 0.055 * k * hit], [3, 0.01 * k], [2, 0.04 * k], [1, 0.19 * k]];
   }
 
   /** Play out every ball until one is yours, or the innings ends. */
   skip() {
+    const had = this.events.length;
     if (this.sim && this.phase === 'dead') this.advance();
     while (this.phase !== 'over' && !this.mine) this.simBall();
+    // Hundreds of balls can go by at once, so only the latest of each kind of news is worth telling.
+    const news = this.events.splice(had), latest = new Map(news.map((e, i) => [e.type, i]));
+    this.events.push(...news.filter((e, i) => latest.get(e.type) === i));
   }
 
   // --- main step -----------------------------------------------------------------

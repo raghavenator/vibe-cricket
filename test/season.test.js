@@ -46,7 +46,7 @@ test('playoffs: 1 v 2 for the final, and the loser meets the winner of 3 v 4', (
       if (!career || !f.sides.includes(0)) { simulate(t, f, rng); continue; }
       const m = new Match(rng); // the career batter's own matches, toss included
       flip(f, 0, 'heads', rng); batFirst(f, 0);
-      m.reset(setupFor(t, f)); play(m, rng); m.startChase(); play(m, rng); record(t, f, m.scores, m.result, rng);
+      m.reset(setupFor(t, f)); play(m, rng); m.startNext(); play(m, rng); record(t, f, m.scores, m.result, rng);
     }
     const seed = table(t).map((r) => r.team), [q1, el, q2, fin] = t.fixtures.slice(-4), out = (f) => f.sides.find((x) => x !== f.winner), set = (...a) => a.sort();
     assert.deepEqual([q1, el, q2, fin].map((f) => f.stage), ['Qualifier 1', 'Eliminator', 'Qualifier 2', 'Final']);
@@ -93,7 +93,7 @@ test('tournament stats add up to the scorecards', () => {
 
 test('a tied knockout still sends one team through', () => {
   const t = createTournament({ name: 'T', kind: 'cup', teams: [0, 1, 2, 3] }, seeded(2)), f = nextFixture(t), m = new Match(seeded(2));
-  m.reset({ sides: f.sides, you: [false, false] }); m.skip(); m.startChase(); m.skip();
+  m.reset({ sides: f.sides, you: [false, false] }); m.skip(); m.startNext(); m.skip();
   record(t, f, m.scores, { winner: null });
   assert.ok(f.sides.includes(f.winner)); assert.match(f.text, /^Tied, .+ go through on/);
 });
@@ -101,7 +101,7 @@ test('a tied knockout still sends one team through', () => {
 test('simulated scores are believable', () => {
   const rng = seeded(11); let runs = 0, w = 0, n = 0, chased = 0;
   for (let i = 0; i < 600; i++) {
-    const m = new Match(rng); m.reset({ sides: [i % 8, (i + 1 + (i % 7)) % 8], you: [false, false] }); m.skip(); m.startChase(); m.skip();
+    const m = new Match(rng); m.reset({ sides: [i % 8, (i + 1 + (i % 7)) % 8], you: [false, false] }); m.skip(); m.startNext(); m.skip();
     runs += m.scores[0].runs; w += m.scores[0].wickets; n++; if (m.result.winner === 1) chased++;
   }
   assert.ok(runs / n > 38 && runs / n < 58, `average ${runs / n}`); assert.ok(w / n > 1.5 && w / n < 3.8, `wickets ${w / n}`);
@@ -121,7 +121,7 @@ test('in career mode you only ever face as your own batter, and the innings goes
     if (!f) continue;
     const m = new Match(rng); m.reset(setupFor(t, f));
     for (const side of [0, 1]) {
-      if (side) m.startChase();
+      if (side) m.startNext();
       if (!m.plays()) { m.skip(); assert.equal(m.phase, 'over'); continue; }
       const bot = new Bot(m, rng, { cx: 1.5, err: 0.08 });
       let outAt = null;

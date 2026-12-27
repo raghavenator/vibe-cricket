@@ -29,3 +29,30 @@ export function squadFor(team, career) {
   const rest = six.filter((_, i) => i !== 2);
   return [...rest.slice(0, career.pos), { name: career.name, bat: 0.7, you: true }, ...rest.slice(career.pos)];
 }
+
+const SURNAMES = ['Abara', 'Aldous', 'Barlow', 'Basra', 'Beckett', 'Bhatt', 'Bishop', 'Cardew', 'Chanda', 'Cobb', 'Coyle', 'Dalal', 'Denholm', 'Dube', 'Eastman', 'Ekwueme', 'Fairley', 'Fonseka', 'Gill', 'Grady', 'Haque', 'Hobday', 'Imran', 'Ingram', 'Jansen', 'Jarrett', 'Kapoor', 'Kemp', 'Khumalo', 'Lachlan', 'Langa', 'Leary', 'Maddox', 'Mahmud', 'Merrick', 'Naidoo', 'Nash', 'Oakes', 'Olivier', 'Parrish', 'Perera', 'Pocock', 'Qureshi', 'Radley', 'Rampaul', 'Reeve', 'Saleem', 'Selby', 'Shand', 'Sutcliff', 'Tait', 'Tanvir', 'Thapa', 'Umar', 'Venn', 'Verma', 'Wadey', 'Winslow', 'Yardley', 'Zondi'];
+// Batting order for a side of six or eleven. In an eleven the last five bowl, quickest last.
+const SHAPE = {
+  6: [[0.75], [0.65, 'keeper'], [0.65], [0.45, 'fast', 0.6], [0.35, 'spin', 0.55], [0.25, 'medium', 0.5]],
+  11: [[0.8], [0.75], [0.75], [0.7], [0.6], [0.5, 'keeper'], [0.42, 'spin', 0.45], [0.32, 'medium', 0.55], [0.22, 'spin', 0.6], [0.14, 'fast', 0.62], [0.08, 'fast', 0.66]],
+};
+/**
+ * Two teams made up on the spot, for a one-off match as a single batter: match options with a random pair of
+ * colours, new names all round, and you at `pos` (0 is opener) for one of them. The coin decides who bats first.
+ */
+export function drawTeams({ name, pos, size }, rng = Math.random) {
+  const any = (n) => Math.floor(rng() * n), pool = SURNAMES.filter((s) => !name.toLowerCase().includes(s.toLowerCase()));
+  const a = any(TEAMS.length), sides = [a, (a + 1 + any(TEAMS.length - 1)) % TEAMS.length], side = any(2);
+  const squads = [0, 1].map((i) => {
+    const order = SHAPE[size].map(([bat, job, bowl]) => {
+      const wobble = (v) => Math.min(0.95, Math.max(0.04, v + (rng() - 0.5) * 0.14));
+      const who = `${'ABCDEFGHIJKLMNPRSTVWYZ'[any(22)]} ${pool.splice(any(pool.length), 1)[0]}`;
+      return p(who, wobble(bat), job === 'keeper' ? { keeper: true } : job ? { kind: job, bowl: wobble(bowl) } : {});
+    });
+    if (i !== side) return order;
+    order.splice(2, 1); // you take a specialist batter's place
+    order.splice(pos, 0, { name, bat: 0.7, you: true });
+    return order;
+  });
+  return { sides, you: [false, false], career: { side, name, pos }, squads };
+}

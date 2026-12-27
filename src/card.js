@@ -16,24 +16,25 @@ export function scorecard(team, s) {
   const fow = falls.map((f) => `${f.wicket}/${f.runs} (${f.name}, ${overs(f.balls)})`).join(', ');
   return `<table class="bat">${headRow('Batting', ['R', 'B', '4s', '6s', 'SR'])}${bat}</table>
     ${s.extras ? `<p class="line"><b>Extras</b> ${s.extras} (no-balls)</p>` : ''}
-    <p class="total" style="${colors(team)}"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}</b><span>${overs(s.balls)} overs, ${perOver(s.runs, s.balls)} an over</span></p>
+    <p class="total" style="${colors(team)}"><span>${TEAMS[team].name} total</span><b>${s.runs}/${s.wickets}${s.declared ? ' dec' : ''}</b><span>${overs(s.balls)} overs, ${perOver(s.runs, s.balls)} an over</span></p>
     ${waiting ? `<p class="line"><b>Yet to bat</b> ${waiting}</p>` : ''}
     ${fow ? `<p class="line"><b>Fall of wickets</b> ${fow}</p>` : ''}
     ${bowl ? `<table class="bowl">${headRow('Bowling', ['O', 'R', 'W', 'Econ'])}${bowl}</table>` : ''}
     ${s.sixes ? `<p class="line"><b>Longest six</b> ${Math.round(s.longest)} m</p>` : ''}`;
 }
 
-/** Fill a panel with scorecards, with a tab per innings once there are two. */
+/** Fill a panel with scorecards, with a tab per innings once there are two. A Test has up to four, in any order. */
 export function showScores(box, sides, sheets, first = sheets.length - 1) {
   const tabs = box.querySelector('.tabs'), body = box.querySelector('.scroll');
+  const team = (i) => sides[sheets[i].team ?? i], again = (i) => sheets.slice(0, i).some((s) => s.team === sheets[i].team);
   const pick = (i) => {
-    body.innerHTML = scorecard(sides[i], sheets[i]); body.scrollTop = 0;
+    body.innerHTML = scorecard(team(i), sheets[i]); body.scrollTop = 0;
     [...tabs.children].forEach((t, k) => t.setAttribute('aria-pressed', k === i));
   };
   tabs.hidden = sheets.length < 2;
   tabs.replaceChildren(...sheets.map((s, i) => {
     const t = document.createElement('button');
-    t.type = 'button'; t.textContent = `${TEAMS[sides[i]].name} ${s.runs}/${s.wickets}`; t.onclick = () => pick(i);
+    t.type = 'button'; t.textContent = `${TEAMS[team(i)].name}${sheets.length > 2 && again(i) ? ' 2nd' : ''} ${s.runs}/${s.wickets}`; t.onclick = () => pick(i);
     return t;
   }));
   pick(first);

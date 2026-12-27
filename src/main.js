@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Match, FIELD, PITCH, CREASE, BALL_R, OVERS, WICKETS, NETS } from './sim.js';
-import { TEAMS } from './teams.js';
+import { Match, FIELD, PITCH, CREASE, BALL_R, NETS, FORMATS } from './sim.js';
+import { TEAMS, drawTeams } from './teams.js';
 import { db } from './store.js';
 import { record, resultText } from './season.js';
 import { createMenu } from './menu.js';
@@ -200,23 +200,29 @@ function drawHud() {
   drawStrike();
   $('score').textContent = match.runs; $('wkts').textContent = match.wickets;
   $('nets').hidden = !match.nets; $('hud').classList.toggle('netted', !!match.nets);
-  $('oversLabel').textContent = match.nets ? 'Balls' : 'Overs'; $('rrLabel').textContent = match.nets ? 'Strike rate' : 'Run rate';
-  $('overs').textContent = `${overs(match.balls)} / ${OVERS}`;
+  const test = match.isTest;
+  $('oversLabel').textContent = match.nets ? 'Balls' : test ? `Day ${match.day}` : 'Overs'; $('rrLabel').textContent = match.nets ? 'Strike rate' : 'Run rate';
+  $('overs').textContent = test ? overs(match.balls) : `${overs(match.balls)} / ${match.format.overs}`;
   $('rr').textContent = perOver(match.runs, match.balls); const bat = teamAt(match.team);
   const side = match.setup.sides[match.team];
   $('team').innerHTML = `${crest(side)}${bat.name}`; $('main').style.cssText = colors(side); $('bar').style.setProperty('--strap', bat.color);
   $('bestLabel').textContent = match.target ? 'To win' : 'Best';
-  $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${OVERS * 6 - match.balls}` : Math.max(db.best, match.runs);
+  $('best').textContent = match.target ? `${Math.max(0, match.target - match.runs)} off ${match.left}` : Math.max(db.best, match.runs);
+  if (test) { $('bestLabel').textContent = match.target ? 'To win' : match.lead < 0 ? 'Trail by' : 'Lead by'; $('best').textContent = match.target ? Math.max(0, match.target - match.runs) : Math.abs(match.lead); }
   if (match.nets) {
     $('team').textContent = 'Nets'; $('overs').textContent = match.balls; $('rr').textContent = match.balls ? Math.round((match.runs / match.balls) * 100) : 0;
     $('bestLabel').textContent = 'Longest'; $('best').textContent = `${Math.round(match.longest)} m`;
   }
-  const left = OVERS * 6 - match.balls, runsLeft = match.target - match.runs;
+  const left = match.left, runsLeft = match.target - match.runs;
   $('bar').classList.toggle('chase', !!match.target);
-  $('need').hidden = !match.target || runsLeft <= 0 || left <= 0;
-  for (const id of ['req', 'reqLabel']) $(id).hidden = $('need').hidden;
+  $('need').hidden = !test && (!match.target || runsLeft <= 0 || left <= 0);
+  for (const id of ['req', 'reqLabel']) $(id).hidden = test || $('need').hidden;
   $('req').textContent = perOver(runsLeft, left);
   $('need').textContent = `Need ${runsLeft} from ${left} ball${left === 1 ? '' : 's'}`;
+  if (test) {
+    const now = match.target ? `Need ${Math.max(0, runsLeft)} to win` : !match.scores.length ? 'First innings' : match.lead ? `${match.lead < 0 ? 'Trail' : 'Lead'} by ${Math.abs(match.lead)}` : 'Scores level';
+    $('need').textContent = `${now}, ${plural(match.today, 'over')} left today`;
+  }
   const fig = match.card.bowlers.find((b) => b.name === match.bowler);
   $('bowler').innerHTML = `<b>${match.bowler}</b> <small>${match.type.label}</small> <em>${fig ? `${fig.wickets}-${fig.runs}` : '0-0'}</em>`;
   $('pair').innerHTML = [match.striker, match.partner].sort((a, b) => a - b).map((i) => {
@@ -335,7 +341,7 @@ const on = {
       call(me.balls || $('strikeTitle').textContent === 'Off strike' ? "You're on strike" : "You're in", match.freeHit ? "Get ready. It's a free hit, so you can't be out" : 'Get ready', 'small ready', 2.3);
       sound.click(); navigator.vibrate?.(60);
     } else if (match.freeHit) call('Free hit', "You can't be out on this one", '', 1.6);
-    else if (me.you && !me.balls) call(`${me.name} to face`, '', 'small', 1.6);
+    else if (me.you && !me.balls) call(`${me.name} to face`, ctx.kind === 'solo' ? `Batting for ${teamAt(match.team).name}` : '', 'small', ctx.kind === 'solo' ? 2.2 : 1.6);
   },
   noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); crowd(0.4, 1.2); },
   safe() { sound.catch(); call('Not out', match.noball ? 'No-ball' : 'Free hit', 'small', 1.6); },
@@ -371,12 +377,13 @@ const on = {
     sound.groan();
   },
   dead() { drawHud(); if (!match.sim) saveLive(); },
+  stumpsDrawn({ day }) { call(`Stumps, day ${day}`, `${teamAt(match.team).name} ${match.runs}/${match.wickets}`, 'small', 2.2); },
   break() { showCard(); },
   gameover() { showCard(); },
 };
 
 // --- playing a match from start to finish --------------------------------------------
-let ctx = null; // what this match belongs to: an exhibition, or { tid, fid } in a tournament
+let ctx = null; // what this match belongs to: an exhibition, a one-off { kind: 'solo' }, or { tid, fid } in a tournament
 const freshGround = () => { world.practice(!!match.nets, match.alone); world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); }; // new signs, and fans in the right colours
 const saveLive = () => !match.nets && db.setLive({ ctx, match: match.save() });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -393,7 +400,12 @@ function playInnings() {
   dressTeams();
   if (!match.plays()) { match.skip(); match.events.length = 0; showCard(); return; }
   setMode('play'); drawHud(); saveLive();
-  if (match.target) call(`${match.target} to win`, `${teamAt(1).name} batting`, '', 2);
+  if (match.target) call(`${match.target} to win`, `${teamAt(match.team).name} batting`, '', 2);
+  else if (match.sim) call(`${teamAt(match.team).name} bat`, `You're in at number ${match.setup.career.pos + 1}`, 'small', 2.2);
+}
+/** One match as one batter, with two new teams every time. */
+function goSolo({ name, pos, format }) {
+  begin({ ...drawTeams({ name, pos, size: FORMATS[format].size }), format }, { kind: 'solo', name, pos, format });
 }
 /** Straight in to bat. Nothing here touches a saved match, a tournament or your best score. */
 function goNets() {
@@ -423,19 +435,22 @@ function resumeSaved() {
 
 /** Innings break and full time share one panel. */
 function showCard() {
-  const { scores, result, setup } = match, now = scores[scores.length - 1], [first, second] = setup.sides.map((t) => TEAMS[t].name);
+  const { scores, result, setup, isTest } = match, now = scores[scores.length - 1], names = setup.sides.map((t) => TEAMS[t].name), first = names[now.team];
+  const solo = ctx.kind === 'solo', side = setup.career?.side;
   const record1 = !setup.career && match.plays() && now.runs > db.best;
   if (record1) db.best = now.runs;
   const t = ctx.tid && db.tournament(ctx.tid);
   if (!result) {
-    const chaser = match.plays(1);
-    $('endTitle').textContent = now.wickets >= WICKETS ? `${first} all out for ${now.runs}` : `${first} finish on ${now.runs}/${now.wickets}`;
-    $('endSub').textContent = `${second} need ${now.runs + 1} to win from ${OVERS} overs.${chaser ? (setup.career ? ' Time to pad up.' : ` You're batting for them${match.plays(0) ? ' now' : ''}.`) : ''}`;
-    $('again').textContent = chaser ? 'Start the chase' : 'Simulate the chase';
+    const next = match.decide(), chaser = match.plays(next.team), second = names[next.team], ahead = match.total(now.team) - match.total(1 - now.team);
+    $('endTitle').textContent = now.wickets >= now.all ? `${first} all out for ${now.runs}` : `${first} ${now.declared ? 'declare' : 'finish'} on ${now.runs}/${now.wickets}`;
+    const state = next.followOn ? `They are ${-ahead} behind and have to follow on.` : next.target ? `${second} need ${next.target} to win${isTest ? `, with ${Math.ceil((match.left + match.balls) / 6)} overs left in the match` : ` from ${match.format.overs} overs`}.`
+      : scores.length === 1 ? `${second} bat next.` : ahead ? `${first} ${ahead > 0 ? 'lead' : 'trail'} by ${Math.abs(ahead)}.` : 'Scores are level.';
+    $('endSub').textContent = `${isTest ? `Day ${match.dayNext}. ` : ''}${state}${solo ? ` You bat for ${names[side]}.` : ''}${chaser ? (setup.career ? ' Time to pad up.' : ` You're batting for them${match.plays(0) ? ' now' : ''}.`) : ''}`;
+    $('again').textContent = isTest ? (chaser ? 'Go out to bat' : `Simulate ${second}'s innings`) : chaser ? 'Start the chase' : 'Simulate the chase';
     saveLive();
   } else {
     $('endTitle').textContent = resultText(setup.sides, result);
-    $('endSub').textContent = result.winner === 1 ? `Chased it down with ${plural(OVERS * 6 - now.balls, 'ball')} to spare.` : result.winner === 0 ? 'The total was enough.' : 'Nothing between them.';
+    $('endSub').textContent = isTest ? (result.drawn ? 'Time ran out on day five.' : `Finished on day ${match.day}.`) : result.winner === 1 ? (now.balls < match.format.overs * 6 ? `Chased it down with ${plural(match.format.overs * 6 - now.balls, 'ball')} to spare.` : 'Chased it down off the last ball.') : result.winner === 0 ? 'The total was enough.' : 'Nothing between them.';
     if (t) {
       const f = record(t, t.fixtures[ctx.fid], scores, result);
       db.save();
@@ -443,20 +458,25 @@ function showCard() {
       if (t.champion !== null) $('endSub').textContent = `${TEAMS[t.champion].name} win ${t.name}!`;
     }
     db.setLive(null);
-    $('again').textContent = t ? `Back to ${t.name}` : 'Play again';
+    if (solo) $('endSub').textContent += ` You batted for ${names[side]}.`;
+    $('again').textContent = t ? `Back to ${t.name}` : solo ? 'Play another' : 'Play again';
   }
-  const mine = setup.career && scores[setup.career.side]?.card.batters.find((b) => b.you);
+  const knocks = scores.filter((s) => s.team === side && (result || s === now || !isTest)).map((s) => s.card.batters.find((b) => b.you));
+  const mine = knocks.length === 1 && knocks[0], figure = (b) => (b.in ? `${b.runs}${b.out ? '' : ' not out'}` : 'did not bat');
+  if (knocks.length === 2) $('endSub').textContent += ` ${knocks[0].name}'s two innings: ${knocks.map(figure).join(' and ')}.`;
   if (mine) $('endSub').textContent += mine.in ? ` ${mine.name} made ${mine.runs}${mine.out ? '' : ' not out'} from ${plural(mine.balls, 'ball')}.` : ` ${mine.name} didn't get to bat.`;
   if (record1) $('endSub').textContent += ' That is your best score yet.';
   $('toMenu').textContent = result && !t ? 'Main menu' : 'Save and exit to main menu';
-  $('endDuel').innerHTML = duel(setup.sides, setup.sides.map((_, i) => (scores[i] ? `${scores[i].runs}/${scores[i].wickets}` : 'To bat')), result ? setup.sides[result.winner] : undefined);
+  $('endDuel').innerHTML = duel(setup.sides, setup.sides.map((_, i) => scores.filter((s) => s.team === i).map((s) => (isTest && s.wickets >= s.all ? s.runs : `${s.runs}/${s.wickets}`)).join(' & ') || 'To bat'), result ? setup.sides[result.winner] : undefined);
   showScores($('end'), setup.sides, scores);
   $('call').className = '';
   setMode('end');
 }
 
 function dressTeams() {
-  const bat = teamAt(match.team).kit, field = teamAt(1 - match.team).kit;
+  // Tests are played in white, with the team's colours on the cap and trim.
+  const wear = (kit) => (match.isTest ? { ...kit, shirt: 0xf4f0e2, trousers: 0xece7d6, trim: kit.shirt } : kit);
+  const bat = wear(teamAt(match.team).kit), field = wear(teamAt(1 - match.team).kit);
   batter.setKit(bat); partner.setKit(bat);
   fieldFigs.forEach((f) => f.setKit(field));
 }
@@ -470,11 +490,12 @@ function setMode(m) {
   document.body.classList.toggle('ended', m === 'end');
 }
 const dress = (t) => batter.setKit(TEAMS[t].kit);
-const menu = createMenu({ db, begin, nets: goNets, resume: resumeSaved, dress });
+const menu = createMenu({ db, begin, nets: goNets, solo: goSolo, resume: resumeSaved, dress });
 const toMenu = (screen, arg) => { if (match.nets) { match.reset(); freshGround(); dressTeams(); } match.events.length = 0; $('call').className = ''; following = false; setMode('start'); menu.go(screen, arg); };
 $('again').onclick = () => {
-  if (!match.result) { sound.start(); sound.click(); match.events.length = 0; match.startChase(); playInnings(); }
+  if (!match.result) { sound.start(); sound.click(); match.events.length = 0; match.startNext(); playInnings(); }
   else if (ctx.tid) toMenu('tournament', ctx.tid);
+  else if (ctx.kind === 'solo') goSolo(ctx);
   else begin(match.setup, ctx);
 };
 $('toMenu').onclick = () => toMenu('home');

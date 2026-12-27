@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, WICKETS, OVERS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
-import { TEAMS } from '../src/teams.js';
+import { Match, FORMATS, WICKETS, OVERS, FIELD, PITCH, BAT, STUMP_H } from '../src/sim.js';
+import { TEAMS, drawTeams } from '../src/teams.js';
 import { Bot, innings, seeded } from './bot.js';
 
 const run = (m, until, max = 1e5) => { let i = 0; while (!until() && i++ < max) m.update(1 / 60); assert.ok(until(), 'timed out in ' + m.phase); };
@@ -106,7 +106,7 @@ test('the second team chases, and the result matches the scores', () => {
     const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: 1.8, err: 0.05 });
     innings(m, bot, 2000);
     assert.equal(m.result, null);
-    m.startChase();
+    m.startNext();
     assert.equal(m.target, m.scores[0].runs + 1); assert.equal(m.runs, 0); assert.equal(m.wickets, 0);
     innings(m, bot, 2000);
     const [a, b] = m.scores, r = m.result;
@@ -123,7 +123,7 @@ test('scorecards balance: batters, bowlers, wickets and overs all agree', () => 
   const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
   for (let s = 1; s <= 30; s++) {
     const rng = seeded(s), m = new Match(rng), bot = new Bot(m, rng, { cx: s % 2 ? 1.2 : 1.7, err: 0.04 });
-    innings(m, bot); m.startChase(); innings(m, bot);
+    innings(m, bot); m.startNext(); innings(m, bot);
     m.scores.forEach((t, team) => {
       const { batters, bowlers, falls } = t.card;
       assert.ok(t.balls <= OVERS * 6);
@@ -245,4 +245,72 @@ test('training nets: no overs, no end, one batter, and the switches do what they
   }
   m.update(0.1); m.setNets({ fielders: true }); assert.equal(m.fielders.length, 6);
   m.reset(); assert.equal(m.nets, null);
+});
+
+const solo = (seed, format, pos = 2) => {
+  const rng = seeded(seed), m = new Match(rng);
+  m.reset({ ...drawTeams({ name: 'R Tester', pos, size: FORMATS[format].size }, rng), format });
+  return [m, rng];
+};
+const paper = (m) => { m.setup.career = null; for (;;) { m.skip(); if (m.result) return m; m.startNext(); } }; // nobody at the crease
+
+test('made-up teams: right size, no name twice, five to bowl, and you where you asked to bat', () => {
+  for (const [format, size] of [['five', 6], ['ten', 11], ['test', 11]]) for (let pos = 0; pos < size; pos++) for (let s = 1; s <= 10; s++) {
+    const [m] = solo(s, format, pos), { side } = m.setup.career;
+    assert.notEqual(m.setup.sides[0], m.setup.sides[1]);
+    assert.equal(new Set(m.squads.flat().map((q) => q.name)).size, size * 2);
+    m.squads.forEach((q) => { assert.equal(q.length, size); assert.equal(q.filter((x) => x.keeper).length, 1); assert.equal(q.filter((x) => x.kind).length, size === 6 ? 3 : 5); });
+    assert.equal(m.squads[side].findIndex((q) => q.you), pos); assert.ok(!m.squads[1 - side].some((q) => q.you));
+    assert.equal(m.fielders.length, 6); // eleven bat, but there are still six in the field
+  }
+});
+
+test('ten overs: eleven bat, two overs a bowler, and the result adds up', () => {
+  for (let s = 1; s <= 60; s++) {
+    const m = paper(solo(s, 'ten')[0]);
+    assert.equal(m.scores.length, 2);
+    for (const t of m.scores) { assert.ok(t.balls <= 60 && t.wickets <= 10); assert.equal(t.card.batters.length, 11); assert.ok(t.card.bowlers.every((b) => b.balls <= 12)); }
+    assert.ok(m.scores[0].wickets === 10 || m.scores[0].balls === 60);
+    if (m.result.winner === 1) assert.equal(m.result.by, 10 - m.scores[1].wickets);
+  }
+});
+
+test('Tests: two innings each, follow-ons, declarations, and draws when time runs out', () => {
+  const seen = {}, N = 300, over = FORMATS.test.days * FORMATS.test.perDay * 6;
+  for (let s = 1; s <= N; s++) {
+    const m = paper(solo(s, 'test')[0]), r = m.result, tot = [m.total(0), m.total(1)], n = m.scores.map((t) => t.team), last = m.scores.at(-1);
+    const kind = r.drawn ? 'draw' : r.winner === null ? 'tie' : r.innings ? 'innings' : r.unit; seen[kind] = (seen[kind] || 0) + 1;
+    assert.ok(m.scores.reduce((a, t) => a + t.balls, 0) <= over); assert.ok(m.day <= 5); assert.ok(n.length <= 4);
+    if (n[2] !== undefined && n[2] === n[1]) { seen.followOn = 1; assert.ok(m.scores[0].runs - m.scores[1].runs >= 200); }
+    m.scores.forEach((t) => {
+      if (t.declared) { seen.declared = 1; assert.ok(t.wickets < 10); }
+      assert.equal(t.card.batters.reduce((a, b) => a + b.runs, 0) + t.extras, t.runs);
+      assert.equal(t.card.bowlers.reduce((a, b) => a + b.balls, 0), t.balls);
+    });
+    if (kind === 'run') { assert.equal(tot[r.winner] - tot[1 - r.winner], r.by); assert.equal(last.wickets, 10); }
+    if (kind === 'innings') { assert.equal(tot[r.winner] - tot[1 - r.winner], r.by); assert.equal(n.filter((t) => t === r.winner).length, 1); }
+    if (kind === 'wicket') { assert.equal(r.by, 10 - last.wickets); assert.ok(tot[r.winner] > tot[1 - r.winner]); }
+    if (kind === 'draw') assert.ok(m.spent >= over);
+  }
+  for (const k of ['draw', 'innings', 'run', 'wicket', 'followOn', 'declared']) assert.ok(seen[k], `never saw ${k}: ${JSON.stringify(seen)}`);
+  assert.ok(seen.draw > N * 0.08 && seen.draw < N * 0.3, `${seen.draw} draws`);
+});
+
+test('a Test with you in it: you bat once an innings, and it survives a save at any point', () => {
+  for (let s = 1; s <= 6; s++) {
+    let [m, rng] = solo(s, 'test', s % 2 ? 0 : 5), bot = new Bot(m, rng, { cx: 1.5, err: 0.05, power: 8 }), saves = 0, at = -1;
+    for (let i = 0; i < 4e5 && !m.result; i++) {
+      if (m.phase === 'over') { assert.ok(!m.decide().result); m.startNext(); }
+      if (m.sim) m.skip();
+      if (m.phase === 'runup' && m.spent + m.balls !== at) {
+        at = m.spent + m.balls;
+        const next = new Match(rng), was = [m.runs, m.wickets, m.balls, m.left, m.day, m.lead]; next.load(JSON.parse(JSON.stringify(m.save()))); m = next; bot.match = m; saves++;
+        assert.deepEqual([m.runs, m.wickets, m.balls, m.left, m.day, m.lead], was);
+      }
+      bot.tick(); m.update(m.timeScale / 60); m.events.length = 0;
+    }
+    assert.ok(m.result, 'never finished'); assert.ok(saves);
+    const mine = m.scores.filter((t) => t.team === m.setup.career.side);
+    assert.ok(mine.length <= 2); for (const t of mine) assert.equal(t.card.batters.filter((b) => b.you).length, 1);
+  }
 });

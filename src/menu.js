@@ -1,5 +1,6 @@
 // Every screen outside a match: home, exhibition, tournaments and careers.
 import { TEAMS } from './teams.js';
+import { FORMATS } from './sim.js';
 import { KINDS, uid, createTournament, nextFixture, through, form, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
 import { crest, colors, duel, icon } from './crest.js';
 import { headRow, td, perOver, overs, showScores } from './card.js';
@@ -21,11 +22,18 @@ const high = (b) => (b.innings ? `${b.high}${b.highNo ? '*' : ''}` : '-');
 const line = (s) => `${s.runs}/${s.wickets}`;
 
 /** db: saved games. begin(setup, ctx): start a match. resume(): carry on the saved one. */
-export function createMenu({ db, begin, nets, resume, dress }) {
+export function createMenu({ db, begin, nets, solo, resume, dress }) {
   let screen = 'home', arg = null, tab = 'fixtures', shown = '';
   const ex = { sides: [0, 1], bat: 'both' };
   let tossed = false; // just flipped, so spin the coin
   let tf = null, cf = null; // the forms being filled in
+  const was = db.solo, sf = { name: strip(String(was.name || '')), format: FORMATS[was.format] ? was.format : 'five', pos: Number.isInteger(was.pos) ? was.pos : 2, error: '' };
+  const ABOUT = {
+    five: 'Six a side. You bat once.',
+    ten: 'Eleven a side. You bat once.',
+    test: 'Eleven a side, two innings each, five days. You bat once in each of your team\'s innings.',
+  };
+  const spotNote = (pos, size) => (pos < 2 ? 'You open the batting, so you are in from the first ball.' : pos >= size - 3 ? 'Down with the bowlers. You may not get in at all.' : 'You wait for your turn. You can skip ahead to it.');
 
   const go = (s, a = null) => { screen = s; arg = a; tab = 'fixtures'; draw(); };
   const liveFor = (t, f) => db.live?.ctx.tid === t.id && db.live.ctx.fid === f.id;
@@ -48,6 +56,7 @@ export function createMenu({ db, begin, nets, resume, dress }) {
           ${open && db.live?.ctx.tid !== open.id ? tile('go', `tournament:${open.id}`, icon('play'), `Continue ${open.name}`, `${open.career ? `${open.career.name}'s career. ` : ''}${status(open)}`, !l) : ''}
           ${btn('nets', `${icon('nets')}<span><b>Training Nets</b><small>Straight in to bat, just you and a bowler</small></span>`, '', 'mode cage')}
           ${tile('go', 'exhibition', icon('versus'), 'Exhibition', 'One match between any two teams')}
+          ${tile('go', 'solo', icon('batter'), 'Solo Exhibition', 'Be one batter for one match, even a Test')}
           ${tile('go', 'tournaments', icon('trophy'), 'Tournaments', 'Leagues, playoffs and knockout cups')}
           ${tile('go', 'careers', icon('star'), 'Career', 'Be one batter and build a record')}
           ${tile('go', 'help', icon('bat'), 'How to bat', 'Read this first if you are new')}
@@ -71,6 +80,16 @@ export function createMenu({ db, begin, nets, resume, dress }) {
         body: `<div class="duel pick">${half(a, 0)}${half(b, 1)}<i></i></div><div class="mid">${btn('ex-swap', 'Swap batting order', '', 'plain')}</div>`
           + field('You bat for', pick('ex-bat', [['both', 'Both teams'], ['0', TEAMS[a].name], ['1', TEAMS[b].name]], ex.bat), ex.bat === 'both' ? '' : 'The other innings is simulated, and that is where the ratings count.') + replaces(),
         foot: btn('ex-play', 'Start match', '', 'go'),
+      };
+    },
+    solo() {
+      const size = FORMATS[sf.format].size; sf.pos = Math.min(sf.pos, size - 1);
+      return {
+        title: 'Solo Exhibition', back: 'home', sub: 'You get two new teams and a coin toss, and only face your own balls. The rest is simulated.',
+        body: field('Your name', `<input id="name" maxlength="14" autocomplete="off" value="${sf.name}" aria-label="Your name">`, sf.error, true)
+          + field('Match', pick('s-format', Object.entries(FORMATS).map(([k, f]) => [k, f.label]), sf.format), ABOUT[sf.format])
+          + field('Batting position', pick('s-pos', Array.from({ length: size }, (_, i) => [i, i + 1]), sf.pos), spotNote(sf.pos, size)) + replaces(),
+        foot: btn('s-play', 'Start match', '', 'go'),
       };
     },
     tournaments() {
@@ -223,6 +242,13 @@ export function createMenu({ db, begin, nets, resume, dress }) {
     'ex-swap'() { ex.sides.reverse(); if (ex.bat !== 'both') ex.bat = ex.bat === '0' ? '1' : '0'; draw(); },
     'ex-bat'(v) { ex.bat = v; draw(); },
     'ex-play'() { begin({ sides: [...ex.sides], you: [0, 1].map((i) => ex.bat === 'both' || +ex.bat === i) }, { kind: 'exhibition' }); },
+    's-format'(v) { sf.format = v; draw(); }, 's-pos'(v) { sf.pos = +v; draw(); },
+    's-play'() {
+      sf.name = strip(sf.name); sf.error = sf.name ? '' : 'Give your batter a name.';
+      if (sf.error) { draw(); $('name').focus(); return; }
+      const { name, pos, format } = sf;
+      db.solo = { name, pos, format }; solo({ name, pos, format });
+    },
     'new-t'() { tf = newForm(); go('create'); },
     'new-ct'(id) { tf = newForm(db.career(id)); go('create'); },
     't-kind'(v) { tf.kind = v; draw(); }, 't-rounds'(v) { tf.rounds = +v; draw(); },
@@ -274,7 +300,7 @@ export function createMenu({ db, begin, nets, resume, dress }) {
     if (same) { if (!nx) root.querySelector('.scroll').scrollTop = at; if (had) [...root.querySelectorAll('button')].find((b) => b.dataset.do === had.do && b.dataset.v === had.v)?.focus(); }
   }
   root.addEventListener('click', (e) => { const b = e.target.closest('button[data-do]'); if (b) acts[b.dataset.do](b.dataset.v); });
-  root.addEventListener('input', (e) => { if (e.target.id === 'name') (screen === 'batter' ? cf : tf).name = strip(e.target.value + '.').slice(0, -1); });
+  root.addEventListener('input', (e) => { if (e.target.id === 'name') ({ batter: cf, solo: sf }[screen] || tf).name = strip(e.target.value + '.').slice(0, -1); });
   root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'name') root.querySelector('.go:not([disabled])')?.click(); });
   return { go, draw };
 }
