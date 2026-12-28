@@ -31,6 +31,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
   const ABOUT = {
     five: 'Six a side. You bat once.',
     ten: 'Eleven a side. You bat once.',
+    twenty: 'Eleven a side. You bat once.',
     test: 'Eleven a side, two innings each, five days. You bat once in each of your team\'s innings.',
   };
   const spotNote = (pos, size) => (pos < 2 ? 'You open the batting, so you are in from the first ball.' : pos >= size - 3 ? 'Down with the bowlers. You may not get in at all.' : 'You wait for your turn. You can skip ahead to it.');
@@ -85,7 +86,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     solo() {
       const size = FORMATS[sf.format].size; sf.pos = Math.min(sf.pos, size - 1);
       return {
-        title: 'Solo Exhibition', back: 'home', sub: 'You get two new teams and a coin toss, and only face your own balls. The rest is simulated.',
+        title: 'Solo Exhibition', back: 'home', sub: 'You get two new teams and a coin toss. You play as one batter and the rest is simulated.',
         body: field('Your name', `<input id="name" maxlength="14" autocomplete="off" value="${sf.name}" aria-label="Your name">`, sf.error, true)
           + field('Match', pick('s-format', Object.entries(FORMATS).map(([k, f]) => [k, f.label]), sf.format), ABOUT[sf.format])
           + field('Batting position', pick('s-pos', Array.from({ length: size }, (_, i) => [i, i + 1]), sf.pos), spotNote(sf.pos, size)) + replaces(),

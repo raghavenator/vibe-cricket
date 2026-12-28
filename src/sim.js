@@ -19,12 +19,14 @@ export const RELEASE = { x: 18.75, y: 2.05, z: 0.55 };
 export const WICKETS = 5;
 export const OVERS = 5;
 /**
- * five: the usual game, six a side. ten: eleven a side. test: eleven a side, two innings each over five days.
+ * five: the usual game, six a side. ten and twenty: eleven a side. test: eleven a side, two innings each over five days.
+ * risk and hit: how much simulated batters rein in wickets and boundaries, with a long innings to get through.
  * A real day is 90 overs, but this game moves faster. At 70, about one simulated Test in six is drawn, much like the real thing.
  */
 export const FORMATS = {
   five: { label: '5 overs', size: 6, overs: 5 },
   ten: { label: '10 overs', size: 11, overs: 10 },
+  twenty: { label: '20 overs', size: 11, overs: 20, risk: 0.66, hit: 0.7 },
   test: { label: 'Test match', size: 11, days: 5, perDay: 70 },
 };
 const CHANGE = 12; // balls lost from the day between innings in a Test
@@ -650,9 +652,10 @@ export class Match {
   simBall(watched = false) {
     const inside = this.card.batters[this.partner].you;
     const left = this.left, bat = this.squads[this.team][this.striker], part = this.balls / 6 | 0;
-    const push = this.target ? clamp(((this.target - this.runs) / left - 0.8) / 1.4, 0.1, 1) : clamp(0.4 + part * 0.6 / this.format.overs - this.wickets * 0.25 / this.allOut, 0.2, 0.9);
+    const { risk = 1, hit = 1 } = this.format;
+    const push = this.target ? clamp(((this.target - this.runs) / left - 0.8 * hit) / 1.4, 0.1, 1) : clamp(0.4 + part * 0.6 / this.format.overs - this.wickets * 0.25 / this.allOut, 0.2, 0.9);
     const edge = bat.bat - this.bowlSkill, who = bat.name;
-    const odds = this.isTest ? this.testOdds(edge) : [['W', 0.045 + 0.075 * push - 0.06 * edge], [6, 0.03 + 0.12 * push + 0.05 * edge], [4, 0.09 + 0.1 * push + 0.07 * edge], [3, 0.01], [2, 0.08], [1, 0.36 - 0.08 * push]];
+    const odds = this.isTest ? this.testOdds(edge) : [['W', (0.045 + 0.075 * push - 0.06 * edge) * risk], [6, (0.03 + 0.12 * push + 0.05 * edge) * hit], [4, (0.09 + 0.1 * push + 0.07 * edge) * hit], [3, 0.01], [2, 0.08], [1, 0.36 - 0.08 * push]];
     this.noball = this.rng() < 0.012;
     let roll = this.rng(), symbol = 0;
     for (const [s, p] of odds) { if (roll < p) { symbol = s; break; } roll -= Math.max(0, p); }

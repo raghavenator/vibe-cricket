@@ -255,7 +255,7 @@ const solo = (seed, format, pos = 2) => {
 const paper = (m) => { m.setup.career = null; for (;;) { m.skip(); if (m.result) return m; m.startNext(); } }; // nobody at the crease
 
 test('made-up teams: right size, no name twice, five to bowl, and you where you asked to bat', () => {
-  for (const [format, size] of [['five', 6], ['ten', 11], ['test', 11]]) for (let pos = 0; pos < size; pos++) for (let s = 1; s <= 10; s++) {
+  for (const [format, size] of [['five', 6], ['ten', 11], ['twenty', 11], ['test', 11]]) for (let pos = 0; pos < size; pos++) for (let s = 1; s <= 10; s++) {
     const [m] = solo(s, format, pos), { side } = m.setup.career;
     assert.notEqual(m.setup.sides[0], m.setup.sides[1]);
     assert.equal(new Set(m.squads.flat().map((q) => q.name)).size, size * 2);
@@ -273,6 +273,19 @@ test('ten overs: eleven bat, two overs a bowler, and the result adds up', () => 
     assert.ok(m.scores[0].wickets === 10 || m.scores[0].balls === 60);
     if (m.result.winner === 1) assert.equal(m.result.by, 10 - m.scores[1].wickets);
   }
+});
+
+test('twenty overs: four overs a bowler, believable scores, and either side can win', () => {
+  let runs = 0, out = 0, chased = 0; const N = 400;
+  for (let s = 1; s <= N; s++) {
+    const m = paper(solo(s, 'twenty')[0]), [a] = m.scores;
+    assert.equal(m.scores.length, 2);
+    for (const t of m.scores) { assert.ok(t.balls <= 120 && t.wickets <= 10); assert.ok(t.card.bowlers.every((b) => b.balls <= 24)); }
+    assert.ok(a.wickets === 10 || a.balls === 120);
+    runs += a.runs; out += a.wickets === 10; chased += m.result.winner === 1;
+  }
+  assert.ok(runs / N > 150 && runs / N < 180, `averaged ${runs / N}`);
+  assert.ok(out / N < 0.3, `all out ${out}`); assert.ok(chased / N > 0.35 && chased / N < 0.6, `chased ${chased}`);
 });
 
 test('Tests: two innings each, follow-ons, declarations, and draws when time runs out', () => {
