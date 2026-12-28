@@ -229,7 +229,7 @@ function drawHud() {
     const b = match.card.batters[i];
     return `<span class="${i === match.striker ? 'on' : ''}${b.you ? ' you' : ''}"><i>${b.name}</i> <b>${b.runs}</b> <small>${b.balls}</small></span>`;
   }).join('');
-  $('balls').innerHTML = Array.from({ length: Math.max(6, match.overLog.length + (match.freeHit ? 1 : 0)) }, (_, i) => {
+  $('balls').innerHTML = Array.from({ length: Math.max(6, match.overLog.length + (match.rebowl ? 1 : 0)) }, (_, i) => {
     const s = match.overLog[i];
     return s === undefined ? '<li></li>' : `<li class="${CLASS[s] || (String(s)[0] === 'N' ? 'no' : 'run')}"><span class="mark">${s === 0 ? '·' : s}</span></li>`;
   }).join('');
@@ -343,7 +343,7 @@ const on = {
     } else if (match.freeHit) call('Free hit', "You can't be out on this one", '', 1.6);
     else if (me.you && !me.balls) call(`${me.name} to face`, ctx.kind === 'solo' ? `Batting for ${teamAt(match.team).name}` : '', 'small', ctx.kind === 'solo' ? 2.2 : 1.6);
   },
-  noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', 'One extra, free hit next', 'small', 1.5); crowd(0.4, 1.2); },
+  noball() { note('speed', 'Over the waist: no-ball', 2600); call('No-ball', match.freeHits ? 'One extra, free hit next' : 'One extra, and bowled again', 'small', 1.5); crowd(0.4, 1.2); },
   safe() { sound.catch(); call('Not out', match.noball ? 'No-ball' : 'Free hit', 'small', 1.6); },
   simball({ who, symbol }) { note('read', `${who}: ${symbol === 'W' ? 'out' : symbol || 'no run'}`, 1400); if (symbol === 'W') showKnock(lastOut(), 0); if (symbol === 'W') sound.groan(); saveLive(); },
   release(e) { hideKnock(); note('speed', `${Math.round(e.kph)} km/h, ${e.name.toLowerCase()}`, 2600); },
@@ -404,8 +404,8 @@ function playInnings() {
   else if (match.sim) call(`${teamAt(match.team).name} bat`, `You're in at number ${match.setup.career.pos + 1}`, 'small', 2.2);
 }
 /** One match as one batter, with two new teams every time. */
-function goSolo({ name, pos, format }) {
-  begin({ ...drawTeams({ name, pos, size: FORMATS[format].size }), format }, { kind: 'solo', name, pos, format });
+function goSolo({ name, pos, format, freeHits = true }) {
+  begin({ ...drawTeams({ name, pos, size: FORMATS[format].size }), format, freeHits }, { kind: 'solo', name, pos, format, freeHits });
 }
 /** Straight in to bat. Nothing here touches a saved match, a tournament or your best score. */
 function goNets() {

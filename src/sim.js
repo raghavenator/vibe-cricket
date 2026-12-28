@@ -53,7 +53,7 @@ const SWING = {
   hold: 520, holdX: 0.36, holdY: -0.11, // where the arms like to carry the hands, from the shoulder
 };
 const SWING_MIN = -240, SWING_MAX = 80;
-const SAVED = ['team', 'target', 'scores', 'result', 'runs', 'balls', 'wickets', 'fours', 'sixes', 'longest', 'extras', 'freeHit', 'overLog', 'history', 'card', 'striker', 'partner', 'spent', 'day'];
+const SAVED = ['team', 'target', 'scores', 'result', 'runs', 'balls', 'wickets', 'fours', 'sixes', 'longest', 'extras', 'freeHit', 'rebowl', 'overLog', 'history', 'card', 'striker', 'partner', 'spent', 'day'];
 const POWER_SCALE = 0.29; // lower hits harder
 const DEG = Math.PI / 180;
 
@@ -130,10 +130,11 @@ export class Match {
   /**
    * A new match. sides: which two teams, batting first then second. you: which of them you bat for.
    * squads: both sides in batting order, when they are made up for the day (the career batter is already in there).
+   * freeHits: whether a no-ball earns one.
    * career: { side, name, pos } when you play as a single batter; everyone else is simulated.
    */
-  reset({ sides = [0, 1], you = [true, true], career = null, nets = null, format = 'five', squads = null } = {}) {
-    this.setup = { sides, you, career, ...(format !== 'five' && { format }), ...(squads && { squads }), ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
+  reset({ sides = [0, 1], you = [true, true], career = null, nets = null, format = 'five', squads = null, freeHits = true } = {}) {
+    this.setup = { sides, you, career, ...(format !== 'five' && { format }), ...(squads && { squads }), ...(!freeHits && { freeHits }), ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
     this.squads = squads || sides.map((t, i) => squadFor(t, career?.side === i ? career : null));
     this.team = 0; this.target = null; this.scores = []; this.result = null; this.spent = 0; this.day = 1;
     this.startInnings();
@@ -147,6 +148,7 @@ export class Match {
   }
 
   get format() { return FORMATS[this.setup.format || 'five']; }
+  get freeHits() { return this.setup.freeHits !== false; }
   get isTest() { return this.setup.format === 'test'; }
   /** Wickets that end an innings. */
   get allOut() { return this.squads[this.team].length - 1; }
@@ -178,7 +180,7 @@ export class Match {
 
   /** Has the captain seen enough? Only between overs, and with more patience while you are at the crease. */
   declares() {
-    if (!this.isTest || this.target !== null || this.freeHit || this.balls % 6) return false;
+    if (!this.isTest || this.target !== null || this.rebowl || this.balls % 6) return false;
     const me = this.card.batters.find((b) => b.you && b.in && !b.out), more = me ? 100 : 0, n = this.scores.length, left = this.left / 6;
     if (me && me.runs % 100 >= 80) return false; // nobody declares on you in the nineties
     if (n === 0) return this.runs >= 500 + more;
@@ -212,6 +214,7 @@ export class Match {
   load(s) {
     this.reset(s.setup);
     for (const k of SAVED) if (k in s) this[k] = s[k]; // games saved by older versions lack a few
+    if (!('rebowl' in s)) this.rebowl = this.freeHit;
     this.scores.forEach((t, i) => { t.team ??= i; t.all ??= WICKETS; });
     this.events.length = 0;
     if (s.closed) this.phase = 'over'; else if (this.balls) this.advance(); else this.nextBall();
@@ -232,7 +235,7 @@ export class Match {
   startInnings() {
     this.runs = 0; this.balls = 0; this.wickets = 0;
     if (this.isTest) this.day = this.dayNow;
-    this.fours = 0; this.sixes = 0; this.longest = 0; this.extras = 0; this.freeHit = false;
+    this.fours = 0; this.sixes = 0; this.longest = 0; this.extras = 0; this.freeHit = this.rebowl = false;
     this.overLog = [];
     this.history = []; this.last = null; this.sim = this.back = this.held = false;
     const blank = ({ name, you }) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, in: false, ...(you && { you }) });
@@ -262,7 +265,7 @@ export class Match {
   }
 
   nextBall() {
-    const newOver = this.balls % 6 === 0 && !this.freeHit; // a free hit follows a no-ball, so the over is still going
+    const newOver = this.balls % 6 === 0 && !this.rebowl; // a no-ball has to be bowled again, so the over is still going
     if (newOver) this.overLog = [];
     const side = this.squads[1 - this.team], turn = side.length > 6 && this.turn(side); // six in the field, however many bat
     const want = this.nets?.bowler;
@@ -614,7 +617,8 @@ export class Match {
     else this.runs += symbol;
     this.last = symbol;
     this.record(symbol);
-    this.freeHit = this.noball;
+    this.rebowl = this.noball;
+    this.freeHit = this.noball && this.freeHits;
     this.emit('dead', { symbol });
   }
 
@@ -667,7 +671,7 @@ export class Match {
     else if (symbol === 6) { this.sixes++; this.longest = Math.max(this.longest, this.rand(66, 92)); }
     this.finish(symbol, 0);
     this.emit('simball', { who, symbol });
-    const done = (this.balls % 6 === 0 && !this.freeHit) || this.wickets >= this.allOut || this.won;
+    const done = (this.balls % 6 === 0 && !this.rebowl) || this.wickets >= this.allOut || this.won;
     if (watched && done) { this.deadT = symbol === 'W' ? 2.8 : (inside ? 1.8 : 0.9) * (this.isTest ? 0.5 : 1); this.held = true; } else this.advance();
   }
 

@@ -288,6 +288,32 @@ test('twenty overs: four overs a bowler, believable scores, and either side can 
   assert.ok(out / N < 0.3, `all out ${out}`); assert.ok(chased / N > 0.35 && chased / N < 0.6, `chased ${chased}`);
 });
 
+test('a Test without free hits: a no-ball is still an extra and bowled again, but the next ball can get you out', () => {
+  for (const freeHits of [true, false]) {
+    let nos = 0, wickets = 0, ends = 0;
+    for (let s = 1; s <= 80; s++) {
+      const rng = seeded(s), m = new Match(rng);
+      m.reset({ ...drawTeams({ name: 'R Tester', pos: 2, size: 11 }, rng), format: 'test', freeHits });
+      m.setup.career = null;
+      const finish = m.finish;
+      let after = false, over = '';
+      m.finish = function (symbol, wait) {
+        if (after) { assert.equal(this.freeHit, freeHits); assert.equal(this.bowler, over); wickets += symbol === 'W' && !this.noball; }
+        if (this.noball) assert.notEqual(symbol, 'W');
+        const balls = this.balls, no = this.noball, extras = this.extras;
+        finish.call(this, symbol, wait);
+        assert.equal(this.balls, balls + (no ? 0 : 1)); assert.equal(this.extras, extras + (no ? 1 : 0));
+        after = no; over = this.bowler; nos += no; ends += no && balls > 0 && balls % 6 === 0;
+      };
+      const start = m.startInnings; m.startInnings = function () { after = false; start.call(this); };
+      for (;;) { m.skip(); if (m.result) break; m.startNext(); }
+      const copy = new Match(rng); copy.load(m.save()); assert.equal(copy.freeHits, freeHits);
+    }
+    assert.ok(nos > 500 && ends > 20, `${nos} no-balls`);
+    assert.equal(wickets > 0, !freeHits);
+  }
+});
+
 test('Tests: two innings each, follow-ons, declarations, and draws when time runs out', () => {
   const seen = {}, N = 300, over = FORMATS.test.days * FORMATS.test.perDay * 6;
   for (let s = 1; s <= N; s++) {

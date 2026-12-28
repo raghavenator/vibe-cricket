@@ -27,7 +27,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
   const ex = { sides: [0, 1], bat: 'both' };
   let tossed = false; // just flipped, so spin the coin
   let tf = null, cf = null; // the forms being filled in
-  const was = db.solo, sf = { name: strip(String(was.name || '')), format: FORMATS[was.format] ? was.format : 'five', pos: Number.isInteger(was.pos) ? was.pos : 2, error: '' };
+  const was = db.solo, sf = { name: strip(String(was.name || '')), format: FORMATS[was.format] ? was.format : 'five', pos: Number.isInteger(was.pos) ? was.pos : 2, freeHits: was.freeHits !== false, error: '' };
   const ABOUT = {
     five: 'Six a side. You bat once.',
     ten: 'Eleven a side. You bat once.',
@@ -89,6 +89,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
         title: 'Solo Exhibition', back: 'home', sub: 'You get two new teams and a coin toss. You play as one batter and the rest is simulated.',
         body: field('Your name', `<input id="name" maxlength="14" autocomplete="off" value="${sf.name}" aria-label="Your name">`, sf.error, true)
           + field('Match', pick('s-format', Object.entries(FORMATS).map(([k, f]) => [k, f.label]), sf.format), ABOUT[sf.format])
+          + (sf.format === 'test' ? `<div class="field"><label class="check"><input type="checkbox" id="freehits"${sf.freeHits ? ' checked' : ''}><span>Free hits after no-balls</span></label><p class="hint">Real Tests don't have them.</p></div>` : '')
           + field('Batting position', pick('s-pos', Array.from({ length: size }, (_, i) => [i, i + 1]), sf.pos), spotNote(sf.pos, size)) + replaces(),
         foot: btn('s-play', 'Start match', '', 'go'),
       };
@@ -247,8 +248,8 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     's-play'() {
       sf.name = strip(sf.name); sf.error = sf.name ? '' : 'Give your batter a name.';
       if (sf.error) { draw(); $('name').focus(); return; }
-      const { name, pos, format } = sf;
-      db.solo = { name, pos, format }; solo({ name, pos, format });
+      const { name, pos, format, freeHits } = sf;
+      db.solo = { name, pos, format, freeHits }; solo({ name, pos, format, freeHits: format !== 'test' || freeHits }); // only Tests give you the choice
     },
     'new-t'() { tf = newForm(); go('create'); },
     'new-ct'(id) { tf = newForm(db.career(id)); go('create'); },
@@ -302,6 +303,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
   }
   root.addEventListener('click', (e) => { const b = e.target.closest('button[data-do]'); if (b) acts[b.dataset.do](b.dataset.v); });
   root.addEventListener('input', (e) => { if (e.target.id === 'name') ({ batter: cf, solo: sf }[screen] || tf).name = strip(e.target.value + '.').slice(0, -1); });
+  root.addEventListener('change', (e) => { if (e.target.id === 'freehits') sf.freeHits = e.target.checked; });
   root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'name') root.querySelector('.go:not([disabled])')?.click(); });
   return { go, draw };
 }
