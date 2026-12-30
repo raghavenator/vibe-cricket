@@ -1,7 +1,7 @@
 // Every screen outside a match: home, exhibition, tournaments and careers.
 import { TEAMS } from './teams.js';
 import { FORMATS } from './sim.js';
-import { KINDS, uid, createTournament, nextFixture, through, form, isMine, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
+import { KINDS, uid, createTournament, nextFixture, through, form, isMine, schedule, simulate, setupFor, flip, batFirst, table, battingList, bowlingList, average, knocks, careerTotals } from './season.js';
 import { crest, colors, duel, icon } from './crest.js';
 import { headRow, td, perOver, overs, showScores } from './card.js';
 
@@ -22,18 +22,26 @@ const high = (b) => (b.innings ? `${b.high}${b.highNo ? '*' : ''}` : '-');
 const line = (s) => `${s.runs}/${s.wickets}`;
 
 /** db: saved games. begin(setup, ctx): start a match. resume(): carry on the saved one. */
-export function createMenu({ db, begin, nets, solo, resume, dress }) {
+export function createMenu({ db, begin, nets, solo, resume, dress, light }) {
   let screen = 'home', arg = null, tab = 'fixtures', shown = '';
-  const ex = { sides: [0, 1], bat: 'both' };
+  const ex = { sides: [0, 1], bat: 'both', night: false };
+  // Tournaments saved before night matches get their times now. One already under way stays as it was.
+  for (const t of db.tournaments) {
+    const on = db.live?.ctx.tid === t.id && t.fixtures[db.live.ctx.fid];
+    if (on) on.night = !!db.live.match.setup.night;
+    schedule(t);
+  }
   let tossed = false; // just flipped, so spin the coin
   let tf = null, cf = null; // the forms being filled in
-  const was = db.solo, sf = { name: strip(String(was.name || '')), format: FORMATS[was.format] ? was.format : 'five', pos: Number.isInteger(was.pos) ? was.pos : 2, freeHits: was.freeHits !== false, error: '' };
+  const was = db.solo, sf = { name: strip(String(was.name || '')), format: FORMATS[was.format] ? was.format : 'five', pos: Number.isInteger(was.pos) ? was.pos : 2, freeHits: was.freeHits !== false, night: was.night === true, error: '' };
   const ABOUT = {
     five: 'Six a side. You bat once.',
     ten: 'Eleven a side. You bat once.',
     twenty: 'Eleven a side. You bat once.',
     test: 'Eleven a side, two innings each, five days. You bat once in each of your team\'s innings.',
   };
+  const TIMES = [['day', 'Day'], ['night', 'Night']], timeOf = (night) => (night ? 'night' : 'day');
+  const when = (f) => `<span class="when ${timeOf(f.night)}" role="img" aria-label="${f.night ? 'Night' : 'Day'} match" title="${f.night ? 'Night' : 'Day'} match">${icon(timeOf(f.night))}</span>`;
   const spotNote = (pos, size) => (pos < 2 ? 'You open the batting, so you are in from the first ball.' : pos >= size - 3 ? 'Down with the bowlers. You may not get in at all.' : 'You wait for your turn. You can skip ahead to it.');
 
   const go = (s, a = null) => { screen = s; arg = a; tab = 'fixtures'; draw(); };
@@ -77,19 +85,21 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
       const [a, b] = ex.sides;
       const half = (t, i) => `<div style="${colors(t)}"><p class="role">${i ? 'Bats second' : 'Bats first'}</p><div class="spin">${btn('ex-step', '', `${i}:-1`, '', `aria-label="Previous team to bat ${i ? 'second' : 'first'}"`)}${crest(t)}${btn('ex-step', '', `${i}:1`, '', `aria-label="Next team to bat ${i ? 'second' : 'first'}"`)}</div><b>${TEAMS[t].name}</b><dl class="rate">${ratings(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
       return {
-        title: 'Exhibition', kit: ex.bat === '1' ? b : a, back: 'home', sub: 'Five overs a side.',
+        title: 'Exhibition', kit: ex.bat === '1' ? b : a, night: ex.night, back: 'home', sub: 'Five overs a side.',
         body: `<div class="duel pick">${half(a, 0)}${half(b, 1)}<i></i></div><div class="mid">${btn('ex-swap', 'Swap batting order', '', 'plain')}</div>`
-          + field('You bat for', pick('ex-bat', [['both', 'Both teams'], ['0', TEAMS[a].name], ['1', TEAMS[b].name]], ex.bat), ex.bat === 'both' ? '' : 'The other innings is simulated, and that is where the ratings count.') + replaces(),
+          + field('You bat for', pick('ex-bat', [['both', 'Both teams'], ['0', TEAMS[a].name], ['1', TEAMS[b].name]], ex.bat), ex.bat === 'both' ? '' : 'The other innings is simulated, and that is where the ratings count.')
+          + field('Time', pick('ex-time', TIMES, timeOf(ex.night)), ex.night ? 'Under the lights, with a white ball.' : '') + replaces(),
         foot: btn('ex-play', 'Start match', '', 'go'),
       };
     },
     solo() {
       const size = FORMATS[sf.format].size; sf.pos = Math.min(sf.pos, size - 1);
       return {
-        title: 'Solo Exhibition', back: 'home', sub: 'You get two new teams and a coin toss. You play as one batter and the rest is simulated.',
+        title: 'Solo Exhibition', night: sf.night, test: sf.format === 'test', back: 'home', sub: 'You get two new teams and a coin toss. You play as one batter and the rest is simulated.',
         body: field('Your name', `<input id="name" maxlength="14" autocomplete="off" value="${sf.name}" aria-label="Your name">`, sf.error, true)
           + field('Match', pick('s-format', Object.entries(FORMATS).map(([k, f]) => [k, f.label]), sf.format), ABOUT[sf.format])
           + (sf.format === 'test' ? `<div class="field"><label class="check"><input type="checkbox" id="freehits"${sf.freeHits ? ' checked' : ''}><span>Free hits after no-balls</span></label><p class="hint">Real Tests don't have them.</p></div>` : '')
+          + field('Time', pick('s-time', TIMES, timeOf(sf.night)), sf.night ? `Under the lights, with a ${sf.format === 'test' ? 'pink' : 'white'} ball.` : '')
           + field('Batting position', pick('s-pos', Array.from({ length: size }, (_, i) => [i, i + 1]), sf.pos), spotNote(sf.pos, size)) + replaces(),
         foot: btn('s-play', 'Start match', '', 'go'),
       };
@@ -130,7 +140,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
       } else foot = t.career ? btn('go', 'Back to career', `career:${t.career.id}`, 'go') : btn('t-again', 'Play it again', '', 'go');
       const body = { fixtures: fixtures, table: standings, batting: batting, bowling: bowling }[tab](t);
       return {
-        title: t.name, exit: true, tabbed: true, kit: t.career?.team ?? next?.sides.find((s) => t.mine.includes(s)) ?? t.champion ?? t.mine[0],
+        title: t.name, exit: true, tabbed: true, night: next?.night, kit: t.career?.team ?? next?.sides.find((s) => t.mine.includes(s)) ?? t.champion ?? t.mine[0],
         hero: t.champion !== null ? `<div class="won" style="${colors(t.champion)}">${crest(t.champion)}<p><b>${TEAMS[t.champion].name}</b>Champions</p>${icon('trophy')}</div>` : next ? duel(next.sides) : '',
         back: t.career ? `career:${t.career.id}` : 'tournaments',
         sub: t.champion !== null ? `${top ? `Most runs: ${top.name}, ${top.runs}.` : ''}${tw ? ` Most wickets: ${tw.name}, ${tw.wickets}.` : ''}` : `${KINDS[t.kind]}. ${t.career ? `${t.career.name} plays for ${TEAMS[t.career.team].name}` : t.mine.length ? `You bat for ${t.mine.map((s) => TEAMS[s].name).join(', ')}` : 'All matches simulated'}.`,
@@ -144,7 +154,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
       const told = !c ? `${name(me)} call it. Heads or tails?` : won ? `It's ${c.landed}. ${name(me)} win the toss${c.bats === null ? '. What will you do?' : ` and will ${c.bats === me ? 'bat' : 'bowl'} first.`}`
         : `It's ${c.landed}. ${name(other)} win the toss and choose to ${c.bats === other ? 'bat' : 'bowl'} first.`;
       return {
-        title: 'The toss', kit: me, hero: duel([me, other]), back: `tournament:${tid}`, exit: true, sub: `${t.name}, ${f.stage.toLowerCase()}`,
+        title: 'The toss', kit: me, night: f.night, hero: duel([me, other]), back: `tournament:${tid}`, exit: true, sub: `${t.name}, ${f.stage.toLowerCase()}. ${f.night ? 'A night match, under the lights.' : 'A day match.'}`,
         body: `<div class="toss"><div class="coin${c ? ' done' : ''}${tossed ? ' spun' : ''}" aria-hidden="true">${c ? c.landed[0].toUpperCase() : '?'}</div><p role="status" class="${tossed ? 'late' : ''}">${told}</p></div>`,
         foot: !c ? `<div class="pair-b">${btn('flip', 'Heads', 'heads', 'go')}${btn('flip', 'Tails', 'tails', 'go')}</div>`
           : c.bats === null ? `<div class="pair-b">${btn('elect', 'Bat first', me, 'go')}${btn('elect', 'Bowl first', other, 'go')}</div>` : replaces() + btn('t-start', 'Start match', `${fid}/${both}`, 'go'),
@@ -160,11 +170,11 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     },
     card() {
       const [tid, fid] = arg.split('/'), t = db.tournament(tid), f = t.fixtures[fid];
-      return { title: f.text, back: `tournament:${tid}`, sub: `${t.name}, ${f.stage.toLowerCase()}`, hero: duel(f.sides, f.scores.map(line), f.winner), body: '', scores: f };
+      return { title: f.text, night: f.night, back: `tournament:${tid}`, sub: `${t.name}, ${f.stage.toLowerCase()}`, hero: duel(f.sides, f.scores.map(line), f.winner), body: '', scores: f };
     },
     careers() {
       return {
-        title: 'Career', back: 'home', sub: db.careers.length ? '' : 'Create a batter, join a team and enter tournaments. You only face your own balls. The rest of the match is simulated.',
+        title: 'Career', back: 'home', sub: db.careers.length ? '' : 'Create a batter, join a team and enter tournaments. You play as that one batter and the rest is simulated.',
         body: [...db.careers].reverse().map((c) => { const r = careerTotals(c, db.careerTournaments(c.id)); return tile('go', `career:${c.id}`, crest(c.team), c.name, `${TEAMS[c.team].name}, ${POSITIONS[c.pos].toLowerCase()}. ${r.runs} runs in ${r.innings} innings`); }).join(''),
         foot: btn('new-c', 'New batter', '', 'go'),
       };
@@ -212,7 +222,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     };
     return `<div class="fixtures">${t.fixtures.map((f) => {
       const h = f.stage !== stage ? `<h3>${f.stage}${t.fixtures.filter((g) => g.stage === f.stage).length > 1 && !f.stage.startsWith('Round') ? 's' : ''}</h3>${ROUTE[f.stage] ? `<p class="line">${ROUTE[f.stage]}</p>` : ''}` : ''; stage = f.stage;
-      const inner = `<span class="two">${side(f, 0)}${side(f, 1)}</span><small>${f.scores ? f.text : isMine(t, f) ? (t.career ? 'You play in this one' : 'You bat in this one') : ''}</small>`;
+      const inner = `${when(f)}<span class="two">${side(f, 0)}${side(f, 1)}</span><small>${f.scores ? f.text : isMine(t, f) ? (t.career ? 'You play in this one' : 'You bat in this one') : ''}</small>`;
       return h + (f.scores ? btn('go', inner, `card:${t.id}/${f.id}`, 'fx') : `<div class="fx${f === next ? ' next' : ''}">${inner}</div>`);
     }).join('')}</div>`;
   }
@@ -243,13 +253,14 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     },
     'ex-swap'() { ex.sides.reverse(); if (ex.bat !== 'both') ex.bat = ex.bat === '0' ? '1' : '0'; draw(); },
     'ex-bat'(v) { ex.bat = v; draw(); },
-    'ex-play'() { begin({ sides: [...ex.sides], you: [0, 1].map((i) => ex.bat === 'both' || +ex.bat === i) }, { kind: 'exhibition' }); },
+    'ex-time'(v) { ex.night = v === 'night'; draw(); }, 's-time'(v) { sf.night = v === 'night'; draw(); },
+    'ex-play'() { begin({ night: ex.night, sides: [...ex.sides], you: [0, 1].map((i) => ex.bat === 'both' || +ex.bat === i) }, { kind: 'exhibition' }); },
     's-format'(v) { sf.format = v; draw(); }, 's-pos'(v) { sf.pos = +v; draw(); },
     's-play'() {
       sf.name = strip(sf.name); sf.error = sf.name ? '' : 'Give your batter a name.';
       if (sf.error) { draw(); $('name').focus(); return; }
-      const { name, pos, format, freeHits } = sf;
-      db.solo = { name, pos, format, freeHits }; solo({ name, pos, format, freeHits: format !== 'test' || freeHits }); // only Tests give you the choice
+      const { name, pos, format, freeHits, night } = sf;
+      db.solo = { name, pos, format, freeHits, night }; solo({ name, pos, format, night, freeHits: format !== 'test' || freeHits }); // only Tests give you the choice
     },
     'new-t'() { tf = newForm(); go('create'); },
     'new-ct'(id) { tf = newForm(db.career(id)); go('create'); },
@@ -292,7 +303,7 @@ export function createMenu({ db, begin, nets, solo, resume, dress }) {
     const s = screens[screen](), key = `${screen}:${arg}:${tab}`, same = key === shown, at = root.querySelector('.scroll')?.scrollTop || 0;
     const had = document.activeElement?.dataset?.do && root.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
     shown = key;
-    dress(s.kit ?? 0);
+    dress(s.kit ?? 0); light(!!s.night, !!s.test);
     root.innerHTML = `${s.big ? '<h1 class="logo"><span>Vibe</span><span>Cricket</span></h1>' : ''}<div class="card menu${s.big ? ' home' : ''}${s.tabbed ? ' tabbed' : ''}${same ? '' : ' enter'}">
       ${s.back ? `<div class="top">${btn('go', 'Back', s.back, 'back')}${s.exit ? btn('exit', 'Save and exit to main menu', '', 'back') : ''}</div>` : ''}${s.title ? `<h2>${s.title}</h2>` : ''}${s.sub ? `<p class="how">${s.sub}</p>` : ''}${s.hero || ''}
       <div class="tabs" ${s.tabs ? '' : 'hidden'}>${s.tabs || ''}</div><div class="scroll" tabindex="-1">${s.body}</div>${s.foot ? `<div class="acts">${s.foot}</div>` : ''}</div>`;

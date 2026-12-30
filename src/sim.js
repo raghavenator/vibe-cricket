@@ -130,11 +130,11 @@ export class Match {
   /**
    * A new match. sides: which two teams, batting first then second. you: which of them you bat for.
    * squads: both sides in batting order, when they are made up for the day (the career batter is already in there).
-   * freeHits: whether a no-ball earns one.
+   * freeHits: whether a no-ball earns one. night: under lights. It plays the same, and only the ground looks different.
    * career: { side, name, pos } when you play as a single batter; everyone else is simulated.
    */
-  reset({ sides = [0, 1], you = [true, true], career = null, nets = null, format = 'five', squads = null, freeHits = true } = {}) {
-    this.setup = { sides, you, career, ...(format !== 'five' && { format }), ...(squads && { squads }), ...(!freeHits && { freeHits }), ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
+  reset({ sides = [0, 1], you = [true, true], career = null, nets = null, format = 'five', squads = null, freeHits = true, night = false } = {}) {
+    this.setup = { sides, you, career, ...(format !== 'five' && { format }), ...(squads && { squads }), ...(!freeHits && { freeHits }), ...(night && { night }), ...(nets && { nets: { fielders: false, bowler: 'any', length: 'any', ...nets } }) };
     this.squads = squads || sides.map((t, i) => squadFor(t, career?.side === i ? career : null));
     this.team = 0; this.target = null; this.scores = []; this.result = null; this.spent = 0; this.day = 1;
     this.startInnings();

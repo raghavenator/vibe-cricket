@@ -5,6 +5,7 @@ import { mat } from './figure.js';
 import { Crowd } from './crowd.js';
 
 const C = new THREE.Vector3(FIELD.cx, 0, 0);
+const LIT = new THREE.MeshBasicMaterial({ color: 0xff3b2e });
 
 function canvasTexture(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -38,10 +39,13 @@ function shuffle(a) {
 export class World {
   constructor(scene) {
     this.scene = scene;
-    this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 }, uWave: { value: 0 } };
+    this.uniforms = { uTime: { value: 0 }, uJoy: { value: 0 }, uWave: { value: 0 }, uLit: { value: 1.3 }, uNight: { value: 0 } };
+    this.dark = false; this.dims = []; // [material, its daytime colour, how much of it is left at night]
+    this.after = new THREE.Group(); // only out at night: halos, beams and phone lights
+    this.after.visible = false;
     this.joy = 0;
     this.arena = new THREE.Group(); this.cage = new THREE.Group(); // one or the other: a full stadium, or training nets
-    scene.add(this.arena, this.cage);
+    scene.add(this.arena, this.cage); this.arena.add(this.after);
     this.sky(); this.turf(); this.rope(); this.stands(); this.surrounds(); this.nets(); this.practice(false);
     this.stumps = [this.wicket(0), this.wicket(PITCH)];
   }
@@ -53,22 +57,48 @@ export class World {
     return m;
   }
 
+  /** A material that fades to `k` of its colour once the sun is down. */
+  dim(m, k) { this.dims.push([m, m.color.clone(), k]); return m; }
+
+  /** Day, or under the lights. */
+  setNight(on) {
+    if (on === this.dark) return;
+    this.dark = on; this.after.visible = on;
+    this.uniforms.uNight.value = +on; this.uniforms.uLit.value = on ? 0.62 : 1.3;
+    for (const [m, day, k] of this.dims) m.color.copy(day).multiplyScalar(on ? k : 1);
+    this.lamp.color.set(on ? 0xffffff : 0xfffbe8);
+    for (const [m, k] of this.glows) m.emissiveIntensity = on ? k : 0;
+    this.screen.color.set(on ? 0x10141f : 0xfbfaf4); // a dark screen behind a white ball
+    this.clouds.children.forEach((g, i) => { g.visible = !on || i % 3 === 0; });
+    this.cloud.color.set(on ? 0x24345c : 0xfff3e0); this.cloud.opacity = on ? 0.35 : 0.8;
+    for (const w of this.stumps) this.resetWicket(w);
+  }
+
   sky() {
     const m = new THREE.ShaderMaterial({
+      uniforms: { uNight: this.uniforms.uNight, uTime: this.uniforms.uTime },
       side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 p;
+      fragmentShader: `varying vec3 p; uniform float uNight; uniform float uTime;
+        float hash(vec3 q){ return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
         void main(){
           float h = clamp(normalize(p).y, 0., 1.);
           vec3 c = mix(vec3(.93,.80,.62), vec3(.52,.74,.88), smoothstep(0., .22, h));
           c = mix(c, vec3(.16,.42,.72), smoothstep(.15, .8, h));
+          if (uNight > .5) {
+            c = mix(vec3(.030,.062,.135), vec3(.007,.016,.05), smoothstep(0., .3, h)); // the ground's own glow, then the dark
+            c = mix(c, vec3(.002,.004,.016), smoothstep(.25, .9, h));
+            vec3 q = normalize(p) * 130., cell = floor(q);
+            float s = hash(cell), d = length(fract(q) - .5);
+            c += vec3(.8,.88,1.) * step(.985, s) * smoothstep(.32, .05, d) * (.45 + .3 * sin(uTime * (1. + s * 3.) + s * 900.)) * smoothstep(.06, .3, h);
+          }
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
         }`,
     });
     this.dome = this.add(new THREE.SphereGeometry(400, 32, 20), m);
     this.dome.renderOrder = -1;
-    const cloud = new THREE.MeshBasicMaterial({ color: 0xfff3e0, transparent: true, opacity: 0.8, fog: false });
+    const cloud = this.cloud = new THREE.MeshBasicMaterial({ color: 0xfff3e0, transparent: true, opacity: 0.8, fog: false });
     const puff = new THREE.SphereGeometry(1, 14, 10);
     this.clouds = new THREE.Group();
     for (let i = 0; i < 11; i++) {
@@ -90,7 +120,14 @@ export class World {
       g.fillStyle = '#6dae47'; g.fillRect(w / 2, 0, w / 2, h);
       speckle(g, w, h, 16000, ['rgba(30,70,20,.16)', 'rgba(190,220,120,.13)', 'rgba(50,100,30,.16)'], 5);
     }, [30, 60]);
-    const grass = this.add(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: tile, roughness: 1 }), FIELD.cx, 0, 0);
+    const lawn = new THREE.MeshStandardMaterial({ map: tile, roughness: 1 });
+    // Under lights the middle is brightest and the edges fall away.
+    lawn.onBeforeCompile = (s) => {
+      s.uniforms.uNight = this.uniforms.uNight;
+      s.vertexShader = 'varying vec2 vAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = position.xy;');
+      s.fragmentShader = 'varying vec2 vAt; uniform float uNight;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.9, .98, .97), vec3(.2, .29, .36), smoothstep(6., 60., length(vAt))), uNight);');
+    };
+    const grass = this.add(new THREE.PlaneGeometry(300, 300), lawn, FIELD.cx, 0, 0);
     grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
 
     const strip = canvasTexture(2048, 320, (g, w, h) => {
@@ -126,6 +163,9 @@ export class World {
     }
   }
 
+  /** A material that lights up from inside at night. */
+  glow(m, k) { m.emissiveIntensity = 0; (this.glows ||= []).push([m, k]); return m; }
+
   rope() {
     // Three strands laid in a twist, each one rounded and made of finer yarns twisted the other way.
     const lay = (w, h, shade) => {
@@ -155,7 +195,7 @@ export class World {
     // Sixteen boards: eight on each half of the ground, three times round.
     this.boards = [0, 1].map((half) => {
       const board = canvasTexture(4096, 96, () => {}, [-3, 1]);
-      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 1.42, 100, 1, true, half * Math.PI, Math.PI), new THREE.MeshStandardMaterial({ map: board, side: THREE.BackSide, roughness: 0.8 }), C.x, 0.71, 0, this.arena);
+      const b = this.add(new THREE.CylinderGeometry(58.2, 58.2, 1.42, 100, 1, true, half * Math.PI, Math.PI), this.glow(new THREE.MeshStandardMaterial({ map: board, emissiveMap: board, emissive: 0xffffff, side: THREE.BackSide, roughness: 0.8 }), 0.5), C.x, 0.71, 0, this.arena);
       b.receiveShadow = true;
       return board;
     });
@@ -206,11 +246,11 @@ export class World {
         g.fillStyle = '#8ea9cc'; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 4, y + 5, 24, S - 5);
       }
     }, [44, 1]);
-    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), new THREE.MeshStandardMaterial({ map: seating, roughness: 1, side: THREE.DoubleSide, flatShading: true }), C.x, 0, 0, this.arena);
+    const seg = this.add(new THREE.LatheGeometry(pts, 120, from, arc), this.dim(new THREE.MeshStandardMaterial({ map: seating, roughness: 1, side: THREE.DoubleSide, flatShading: true }), 0.2), C.x, 0, 0, this.arena);
     seg.receiveShadow = true;
     // Roof in bays, with gaps so it reads as several stands.
-    const roof = new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.8, side: THREE.DoubleSide });
-    const fascia = new THREE.MeshStandardMaterial({ color: 0x1f5673, roughness: 0.8, side: THREE.DoubleSide });
+    const roof = this.dim(new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.8, side: THREE.DoubleSide }), 0.3);
+    const fascia = this.glow(new THREE.MeshStandardMaterial({ color: 0x1f5673, emissive: 0x2f9dff, roughness: 0.8, side: THREE.DoubleSide }), 0.9); // a lit band round the roof
     const post = mat(0xdfe5ea);
     for (let i = 0; i < 9; i++) {
       if (i === 4) continue;
@@ -222,8 +262,19 @@ export class World {
         this.add(new THREE.CylinderGeometry(0.14, 0.14, 13, 6), post, C.x + Math.sin(t) * 72, 12, Math.cos(t) * 72, this.arena);
       }
     }
+    // Banks of floodlights along the front of the roof, where you can see them from the crease.
+    const bank = [];
+    for (let i = 0; i < 9; i++) for (let k = 0; i !== 4 && k < 15; k++) if (k % 5 !== 4) { const t = from + (arc * (i + 0.1 + 0.8 * (k / 14))) / 9; bank.push([C.x + Math.sin(t) * 68.6, 19.5, Math.cos(t) * 68.6, t]); }
+    this.lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe8, fog: false });
+    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 0.85, 0.3), this.lamp, bank.length), o = new THREE.Object3D(), glows = new THREE.BufferGeometry();
+    bank.forEach(([x, y, z, t], i) => { o.position.set(x, y, z); o.rotation.y = t; o.updateMatrix(); heads.setMatrixAt(i, o.matrix); });
+    this.arena.add(heads);
+    glows.setAttribute('position', new THREE.Float32BufferAttribute(bank.flatMap(([x, y, z, t]) => [x - Math.sin(t) * 0.6, y, z - Math.cos(t) * 0.6]), 3));
+    const shine = new THREE.Points(glows, new THREE.PointsMaterial({ map: this.flare(), size: 17, color: 0xb9d2ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.after.add(shine);
     // Sight screens
-    for (const x of [FIELD.cx + 59.6, FIELD.cx - 59.6]) this.add(new THREE.BoxGeometry(0.3, 6, 13), mat(0xfbfaf4), x, 3.2, 0, this.arena);
+    this.screen = new THREE.MeshStandardMaterial({ color: 0xfbfaf4, roughness: 0.85 });
+    for (const x of [FIELD.cx + 59.6, FIELD.cx - 59.6]) this.add(new THREE.BoxGeometry(0.3, 6, 13), this.screen, x, 3.2, 0, this.arena);
 
     const seats = [];
     for (let k = 0; k < TIERS - 1; k++) {
@@ -236,11 +287,44 @@ export class World {
       }
     }
     this.crowd = new Crowd(this.arena, seats, this.uniforms);
+    this.phones(seats);
+  }
+
+  /** Phone torches held up in the stands, and camera flashes that go mad when something happens. */
+  phones(seats) {
+    const at = [], seed = [];
+    for (const [x, y, z] of seats) if (Math.random() < 0.085) { at.push(x, y + 1.75, z); seed.push(Math.random()); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
+    const { uTime, uJoy } = this.uniforms, m = new THREE.ShaderMaterial({
+      uniforms: { uTime, uJoy }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute float seed; uniform float uTime; uniform float uJoy; varying float vOn;
+        void main(){
+          vec3 p = position; p.x += sin(uTime * 1.3 + seed * 60.) * .14;
+          float torch = step(seed, .3) * .6;
+          float beat = fract(uTime * (.09 + uJoy * .7) * (.6 + seed) + seed * 97.);
+          vOn = max(torch, smoothstep(.02, 0., abs(beat - .5)) * 1.3);
+          vec4 v = modelViewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * v;
+          gl_PointSize = min(22., (420. + 700. * vOn) / -v.z);
+        }`,
+      fragmentShader: 'varying float vOn; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.86, .93, 1.), vOn * pow(max(0., 1. - d), 1.6)); }',
+    });
+    const p = new THREE.Points(g, m); p.frustumCulled = false; this.after.add(p);
+  }
+
+  /** A soft round glow. */
+  flare() {
+    return this.soft ||= canvasTexture(128, 128, (g) => {
+      const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [k, a] of [[0, 1], [0.12, 0.62], [0.3, 0.22], [0.6, 0.06], [1, 0]]) r.addColorStop(k, `rgba(226,238,255,${a})`);
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    });
   }
 
   surrounds() {
-    const leaf = [0x3f7a3a, 0x4c8a3f, 0x5b9446].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
-    const trunk = new THREE.CylinderGeometry(0.7, 1, 8, 7), bark = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
+    const leaf = [0x3f7a3a, 0x4c8a3f, 0x5b9446].map((c) => this.dim(new THREE.MeshLambertMaterial({ color: c, flatShading: true }), 0.1));
+    const trunk = new THREE.CylinderGeometry(0.7, 1, 8, 7), bark = this.dim(new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), 0.1);
     const crown = new THREE.IcosahedronGeometry(1, 1);
     for (let i = 0; i < 70; i++) {
       const t = Math.PI * (0.98 + 1.04 * Math.random()), r = 98 + Math.random() * 40, s = 7 + Math.random() * 6;
@@ -248,7 +332,14 @@ export class World {
       o.scale.set(s, s * 1.25, s); o.rotation.y = i;
       this.add(trunk, bark, o.position.x, 4, o.position.z);
     }
-    const steel = mat(0xb8c3cc), lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
+    const steel = this.dim(new THREE.MeshStandardMaterial({ color: 0xb8c3cc, roughness: 0.85 }), 0.35), lamp = this.lamp;
+    const halo = new THREE.SpriteMaterial({ map: this.flare(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+    const long = 62, cone = new THREE.ConeGeometry(21, long, 40, 1, true).translate(0, -long / 2, 0).rotateX(-Math.PI / 2);
+    const beam = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec3 n; varying vec3 e; varying float t; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -v.xyz; t = position.z / 62.; gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'varying vec3 n; varying vec3 e; varying float t; void main(){ float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(.68, .82, 1., .16 * pow(max(0., 1. - t), 1.7) * f * f); }',
+    });
     for (const t of [0.18, 0.4, 0.62, 0.85]) {
       const a = -Math.PI * t, x = C.x + Math.cos(a) * 90, z = Math.sin(a) * 90;
       this.add(new THREE.CylinderGeometry(0.5, 0.9, 42, 8), steel, x, 21, z, this.arena);
@@ -256,6 +347,8 @@ export class World {
       const back = new THREE.Mesh(new THREE.BoxGeometry(11, 7, 0.6), steel); g.add(back);
       for (let i = 0; i < 15; i++) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.85, 12), lamp); l.position.set(((i % 5) - 2) * 2.1, (Math.floor(i / 5) - 1) * 2.1, 0.35); g.add(l); }
       g.position.set(x, 44, z); g.lookAt(C.x, 8, 0); this.arena.add(g);
+      const shine = new THREE.Group(), s = new THREE.Sprite(halo); shine.position.copy(g.position); shine.quaternion.copy(g.quaternion);
+      s.scale.set(38, 34, 1); s.position.z = 1.5; shine.add(s, new THREE.Mesh(cone, beam)); this.after.add(shine);
     }
   }
 
@@ -300,7 +393,7 @@ export class World {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), mat(0xf26b3a, 0.5));
       b.userData.home = [0, STUMP_H + 0.012, z]; b.userData.bail = true; parts.push(b);
     }
-    for (const p of parts) { p.castShadow = true; g.add(p); }
+    for (const p of parts) { p.userData.wood = p.material; p.castShadow = true; g.add(p); }
     g.position.x = x; this.scene.add(g);
     const w = { parts, live: false };
     this.resetWicket(w);
@@ -309,11 +402,12 @@ export class World {
 
   resetWicket(w) {
     w.live = false;
-    for (const p of w.parts) { p.position.set(...p.userData.home); p.rotation.set(p.userData.bail ? Math.PI / 2 : 0, 0, 0); p.userData.v = null; }
+    for (const p of w.parts) { p.material = p.userData.wood; p.position.set(...p.userData.home); p.rotation.set(p.userData.bail ? Math.PI / 2 : 0, 0, 0); p.userData.v = null; }
   }
 
   smash(w, vx) {
     w.live = true;
+    if (this.dark) for (const p of w.parts) p.material = LIT; // stumps that light up when they are hit
     const d = Math.sign(vx) || -1, k = Math.min(1, Math.abs(vx) / 28);
     w.parts.forEach((p, i) => {
       const bail = p.userData.bail;

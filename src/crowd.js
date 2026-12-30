@@ -38,13 +38,13 @@ const hair = [0x1d1a1c, 0x1d1a1c, 0x3a2519, 0x5b3a22, 0xb58a4a, 0x8f8f94];
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
 export class Crowd {
-  /** seats: [x, y, z, angle round the ground][]; `uniforms` carries uTime, uJoy and uWave (how far the flags have swung). */
+  /** seats: [x, y, z, angle round the ground][]; `uniforms` carries uTime, uJoy, uWave (how far the flags have swung) and uLit (how bright the stands are). */
   constructor(scene, seats, uniforms) {
     const skinned = (material, move) => {
       material.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, uniforms);
-        s.vertexShader = 'uniform float uTime; uniform float uJoy; uniform float uWave; attribute float part; attribute float arm; attribute vec3 aSkin; attribute vec3 aHair; attribute float aSeed;\n' + s.vertexShader
-          .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = part < .5 ? vColor.rgb : part < 1.5 ? aSkin : part < 2.5 ? aHair : vec3(.06, .075, .14);\n vColor.rgb *= 1.3;')
+        s.vertexShader = 'uniform float uTime; uniform float uLit; uniform float uJoy; uniform float uWave; attribute float part; attribute float arm; attribute vec3 aSkin; attribute vec3 aHair; attribute float aSeed;\n' + s.vertexShader
+          .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = part < .5 ? vColor.rgb : part < 1.5 ? aSkin : part < 2.5 ? aHair : vec3(.06, .075, .14);\n vColor.rgb *= uLit;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>\n ${move}`);
       };
       material.customProgramCacheKey = () => move;

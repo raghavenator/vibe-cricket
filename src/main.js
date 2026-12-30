@@ -24,12 +24,20 @@ renderer.setPixelRatio(pixelRatio);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd9d3bd, 90, 330);
-scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6f8a45, 1.55));
+const air = new THREE.HemisphereLight(0xcfe6ff, 0x6f8a45, 1.55);
+scene.add(air);
 const sun = new THREE.DirectionalLight(0xffe2b0, 2.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
+// At night the key light is joined by two more floodlights from the far side, so everyone gets a rim of light and crossed shadows.
+const floods = [[-22, 27, -20], [24, 27, -14]].map((from) => {
+  const l = new THREE.DirectionalLight(0xdfeaff, 1.5);
+  l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.03;
+  l.visible = false; l.userData.from = from; scene.add(l, l.target); return l;
+});
+sun.userData.from = [-16, 30, 18];
 
 const world = new World(scene);
 const sound = new Sound();
@@ -47,6 +55,21 @@ const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshS
 ball.castShadow = true;
 const seam = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 6, 28), mat(0xfff3dc));
 ball.add(seam); scene.add(ball);
+// Red by day. White under lights, or pink for a Test, as in the real thing.
+const BALLS = { red: [0xc4231b, 0x4a0805, 0xfff3dc], white: [0xffffff, 0x8a8f98, 0x2c6b46], pink: [0xff3f8f, 0x8c1746, 0x16181f] };
+let dark = false;
+/** Turn the floodlights on or off. */
+function light(night, test = false) {
+  const [skin, glow, stitch] = BALLS[!night ? 'red' : test ? 'pink' : 'white'];
+  ball.material.color.set(skin); ball.material.emissive.set(glow); seam.material = mat(stitch);
+  if (night === dark) return;
+  dark = night;
+  world.setNight(night);
+  scene.fog.color.set(night ? 0x060d1e : 0xd9d3bd);
+  air.color.set(night ? 0x9dbcf5 : 0xcfe6ff); air.groundColor.set(night ? 0x2f4a34 : 0x6f8a45); air.intensity = night ? 0.5 : 1.55;
+  sun.color.set(night ? 0xf1f6ff : 0xffe2b0); sun.intensity = night ? 1.7 : 2.7;
+  for (const l of floods) l.visible = night;
+}
 const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: 0x14220c, transparent: true, opacity: 0.4, depthWrite: false }));
 spot.rotation.x = -Math.PI / 2; scene.add(spot);
 const TRAIL = 16;
@@ -118,9 +141,11 @@ function moveCamera(dt) {
   camera.updateMatrixWorld();
 
   const aim = following ? V(b.x, 0, b.z) : V(8.5, 0, -1), size = following ? 18 : 15;
-  sun.target.position.copy(aim); sun.position.set(aim.x - 16, 30, aim.z + 18);
-  const s = sun.shadow.camera;
-  if (s.right !== size) { s.left = s.bottom = -size; s.right = s.top = size; s.near = 1; s.far = 80; s.updateProjectionMatrix(); }
+  for (const l of [sun, ...floods]) {
+    const [x, y, z] = l.userData.from, s = l.shadow.camera;
+    l.target.position.copy(aim); l.position.set(aim.x + x, y, aim.z + z);
+    if (s.right !== size) { s.left = s.bottom = -size; s.right = s.top = size; s.near = 1; s.far = 80; s.updateProjectionMatrix(); }
+  }
 }
 
 // --- input ---------------------------------------------------------------------------
@@ -384,7 +409,7 @@ const on = {
 
 // --- playing a match from start to finish --------------------------------------------
 let ctx = null; // what this match belongs to: an exhibition, a one-off { kind: 'solo' }, or { tid, fid } in a tournament
-const freshGround = () => { world.practice(!!match.nets, match.alone); world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); }; // new signs, and fans in the right colours
+const freshGround = () => { light(!!match.setup.night, match.isTest); world.practice(!!match.nets, match.alone); world.newMatch(match.setup.sides.map((t) => TEAMS[t].color)); }; // new signs, and fans in the right colours
 const saveLive = () => !match.nets && db.setLive({ ctx, match: match.save() });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -404,8 +429,8 @@ function playInnings() {
   else if (match.sim) call(`${teamAt(match.team).name} bat`, `You're in at number ${match.setup.career.pos + 1}`, 'small', 2.2);
 }
 /** One match as one batter, with two new teams every time. */
-function goSolo({ name, pos, format, freeHits = true }) {
-  begin({ ...drawTeams({ name, pos, size: FORMATS[format].size }), format, freeHits }, { kind: 'solo', name, pos, format, freeHits });
+function goSolo({ name, pos, format, freeHits = true, night = false }) {
+  begin({ ...drawTeams({ name, pos, size: FORMATS[format].size }), format, freeHits, night }, { kind: 'solo', name, pos, format, freeHits, night });
 }
 /** Straight in to bat. Nothing here touches a saved match, a tournament or your best score. */
 function goNets() {
@@ -490,7 +515,7 @@ function setMode(m) {
   document.body.classList.toggle('ended', m === 'end');
 }
 const dress = (t) => batter.setKit(TEAMS[t].kit);
-const menu = createMenu({ db, begin, nets: goNets, solo: goSolo, resume: resumeSaved, dress });
+const menu = createMenu({ db, begin, nets: goNets, solo: goSolo, resume: resumeSaved, dress, light });
 const toMenu = (screen, arg) => { if (match.nets) { match.reset(); freshGround(); dressTeams(); } match.events.length = 0; $('call').className = ''; following = false; setMode('start'); menu.go(screen, arg); };
 $('again').onclick = () => {
   if (!match.result) { sound.start(); sound.click(); match.events.length = 0; match.startNext(); playInnings(); }
@@ -633,12 +658,13 @@ function frame(now) {
   if (frames >= 90) { easeQuality(spent / frames); frames = spent = 0; }
 }
 
-/** Slow device? Drop resolution first, then shadows. */
+/** Slow device? Drop the extra night shadows first, then resolution, then all shadows. */
 function easeQuality(ms) {
   slowRuns = ms > 27 && mode === 'play' ? slowRuns + 1 : 0;
   if (slowRuns < 2) return;
   slowRuns = 0;
-  if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.5); renderer.setPixelRatio(pixelRatio); resize(); } else sun.castShadow = false;
+  if (dark && floods[0].castShadow) for (const l of floods) l.castShadow = false;
+  else if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.5); renderer.setPixelRatio(pixelRatio); resize(); } else sun.castShadow = false;
 }
 
 function tick(dt) {

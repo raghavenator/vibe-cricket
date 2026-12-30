@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../src/sim.js';
 import { TEAMS, squadFor } from '../src/teams.js';
-import { createTournament, nextFixture, simulate, record, table, form, setupFor, flip, batFirst, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
+import { createTournament, nextFixture, schedule, simulate, record, table, form, setupFor, flip, batFirst, isMine, battingList, bowlingList, knocks, careerTotals } from '../src/season.js';
 import { Bot, seeded } from './bot.js';
 
 const sum = (a, k) => a.reduce((t, x) => t + x[k], 0);
@@ -198,4 +198,26 @@ test('the toss is fair, sticks, and decides who bats first', () => {
     if (f.sides[0] === 2) first++;
   }
   assert.ok(Math.abs(won / n - 0.5) < 0.05, `won ${won}`); assert.ok(Math.abs(first / n - 0.5) < 0.05, `first ${first}`);
+});
+
+test('some matches are at night: every league side gets a mix, and the final is under lights', () => {
+  for (const kind of ['league', 'playoffs', 'cup']) for (const n of kind === 'cup' ? [4, 8] : [3, 4, 5, 6, 7, 8]) for (let s = 1; s <= 30; s++) {
+    const rng = seeded(s * 17 + n), t = createTournament({ name: 'T', kind, teams: [0, 1, 2, 3, 4, 5, 6, 7].slice(0, n), rounds: 1 + (s % 2) }, rng);
+    const before = t.fixtures.map((f) => f.night);
+    finish(t, rng);
+    assert.deepEqual(t.fixtures.slice(0, before.length).map((f) => f.night), before); // times don't move
+    assert.ok(t.fixtures.every((f) => typeof f.night === 'boolean') && t.fixtures.some((f) => f.night) && t.fixtures.some((f) => !f.night));
+    for (const f of t.fixtures) { assert.equal(setupFor(t, f).night, f.night); if (f.stage === 'Final') assert.ok(f.night); }
+    if (kind !== 'cup' && n > 3) for (const team of t.teams) {
+      const own = t.fixtures.filter((f) => f.stage.startsWith('Round') && f.sides.includes(team)), dark = own.filter((f) => f.night).length;
+      assert.ok(dark > 0 && dark < own.length, `${kind} ${n}: ${dark} of ${own.length}`);
+    }
+  }
+});
+
+test('a tournament saved before night matches gets times for what is left, and keeps what was played by day', () => {
+  const rng = seeded(9), t = createTournament({ name: 'T', kind: 'league', teams: [0, 1, 2, 3] }, rng);
+  simulate(t, t.fixtures[0], rng); for (const f of t.fixtures) delete f.night;
+  schedule(t, rng);
+  assert.equal(t.fixtures[0].night, false); assert.ok(t.fixtures.every((f) => typeof f.night === 'boolean') && t.fixtures.some((f) => f.night));
 });

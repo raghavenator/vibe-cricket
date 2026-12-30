@@ -22,7 +22,38 @@ export function createTournament({ name, kind, teams, mine = [], rounds = 1, car
   if (kind === 'playoffs') t.secondChance = true;
   const draw = shuffle(teams, rng);
   if (kind === 'cup') buildCup(t, draw, rng); else buildLeague(t, draw, rounds, rng);
+  schedule(t, rng);
   return t;
+}
+
+/**
+ * Decide which matches are under lights, for any that have no time yet. In a league every team gets a mix.
+ * The final is always at night, and the matches leading up to it are split.
+ */
+export function schedule(t, rng = Math.random) {
+  const open = t.fixtures.filter((f) => f.night === undefined);
+  if (!open.length) return;
+  for (const f of open) if (f.scores) f.night = false; // played before there were lights
+  const league = t.fixtures.filter(isLeague), free = open.filter((f) => isLeague(f) && !f.scores);
+  if (free.length) {
+    // Toss a coin for each match and swap any that make it more even. Of several tries, keep the most even one.
+    const lean = (team) => league.reduce((n, f) => n + (f.sides.includes(team) ? (f.night ? 1 : -1) : 0), 0);
+    let best = Infinity, times = [];
+    for (let k = 0; k < 40; k++) {
+      for (const f of free) f.night = rng() < 0.5;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const f of free) if ((lean(f.sides[0]) + lean(f.sides[1])) * (f.night ? 1 : -1) > 2) { f.night = !f.night; moved = true; }
+      }
+      const rounds = {}; for (const f of league) rounds[f.stage] = (rounds[f.stage] || 0) + (f.night ? 1 : -1);
+      const uneven = t.teams.reduce((n, team) => n + lean(team) ** 2, 0) + Object.values(rounds).reduce((n, r) => n + r * r, 0) / 2; // within a round counts too, but less
+      if (uneven < best) { best = uneven; times = free.map((f) => f.night); }
+    }
+    free.forEach((f, i) => { f.night = times[i]; });
+  }
+  for (const f of open) {
+    if (!f.scores && !isLeague(f)) f.night = f.stage === 'Eliminator' ? false : /^(Final|Qualifier)/.test(f.stage) || t.fixtures.filter((g) => g.stage === f.stage).indexOf(f) % 2 === 1;
+  }
 }
 
 // sides: [bats first, bats second], decided by a coin toss. A knockout side can start out as null, fed by the
@@ -70,6 +101,7 @@ export function setupFor(t, f, both = false) {
   return {
     sides: f.sides, you: f.sides.map((s) => !t.career && (both || t.mine.includes(s))),
     career: side >= 0 ? { side, name: t.career.name, pos: t.career.pos } : null,
+    night: !!f.night,
   };
 }
 
@@ -134,6 +166,7 @@ export function record(t, f, scores, result, rng = Math.random) {
       } else fixture(t, 'Final', toss([order[0], order[1]], rng));
     }
   }
+  schedule(t, rng);
   if (f.stage === 'Final') { t.champion = f.winner; t.runnerUp = f.sides.find((s) => s !== f.winner); }
   return f;
 }
